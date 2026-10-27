@@ -1,89 +1,140 @@
 # claude-outils
 
-Marketplace Claude Code personnelle : la méthode de travail mise au point sur ETIC Docs (worktree
-par tâche, vérification locale avec cache, relecture selon le risque, fusion en squash sur
-accord), sous forme d'un plugin réutilisable dans tous les projets.
+Marketplace Claude Code qui livre le plugin `methode` : une méthode de travail avec Claude Code,
+réutilisable dans n'importe quel dépôt.
 
-## Contenu
+- **Un worktree par tâche** : chaque tâche, et chaque sous-agent, travaille sur sa propre branche,
+  sans gêner les autres sessions.
+- **Vérification locale avec cache** : `scripts/verifier.sh` rejoue les contrôles de la CI et ne
+  relance que ce qui a changé.
+- **Relecture selon le risque** : `/code-review low` pour un petit diff sans changement de
+  contrat, sinon `/simplify` puis `/code-review medium`.
+- **Fusion en squash sur accord** : Claude demande « Fusionner `<branche>` dans main ? », fusionne
+  en un seul commit, et ne pousse jamais. C'est vous qui poussez.
 
-Un plugin, `methode` (`plugins/methode/`) :
+Le détail est dans la [convention](plugins/methode/docs/convention.md).
+
+## Adopter la méthode dans un dépôt
+
+### Prérequis
+
+- **Claude Code** installé.
+- **Linux ou WSL** : les scripts utilisent bash 4+, `flock` et `sha256sum`.
+- **Accès en lecture à ce dépôt GitHub**, et git capable de s'y identifier : `gh auth login` puis
+  `gh auth setup-git`, ou une clé SSH chargée dans `ssh-agent`. Claude Code clone la marketplace
+  avec ces identifiants ; sans eux, l'installation échoue.
+- **De préférence, une CI** (`.github/workflows/`) : `verifier.sh` en reprend les commandes. Sans
+  CI, il faudra dire à Claude quels contrôles lancer.
+
+### 1. Installer le plugin sur votre poste (une seule fois)
+
+Dans Claude Code, n'importe où :
+
+```
+/plugin marketplace add ETIC-INSA-Technologies/claude-outils
+/plugin install methode@claude-outils
+```
+
+Le plugin est alors disponible dans tous vos dépôts, y compris ceux qui n'utilisent pas encore la
+méthode. `/plugin` > Installed permet de le vérifier.
+
+### 2. Initialiser le dépôt
+
+Ouvrir Claude Code à la racine du dépôt, sur `main`, avec un arbre propre (rien de non commité),
+puis lancer :
+
+```
+/methode:initialiser-methode
+```
+
+Le skill lit la stack et la CI du dépôt, puis prépare :
+
+| Fichier | Contenu |
+|---|---|
+| `scripts/verifier.sh` | une étape par commande de la CI, avec la liste de ce qu'elle lit |
+| `scripts/preparer-worktree.sh` | relie aux dépendances installées sur `main` (venv, `node_modules`) |
+| `CLAUDE.md` | sections « Tests et vérifications », « Travail en parallèle », « Conduite » ; un `CLAUDE.md` existant est complété, pas remplacé |
+| `.claude/settings.json` | déclaration du plugin, réglage des worktrees, permissions de fusion |
+
+Il demande le prénom de la personne qui valide les fusions, lance `verifier.sh` deux fois (la
+seconde doit tout montrer « inchangé »), puis rend compte. **Il ne commite rien.**
+
+### 3. Relire et commiter
+
+- Relire le diff, en particulier les étapes de `scripts/verifier.sh` : chacune doit correspondre
+  à une commande de la CI.
+- Vérifier que `scripts/verifier.sh` finit par `✔ Tout est vert` (ou `⚠` avec une raison
+  comprise).
+- Commiter les quatre fichiers et pousser.
+
+### 4. Optionnel : l'agent navigateur
+
+Si le projet a une interface web, sur chaque poste et une seule fois :
+
+```
+/methode:installer-navigateur
+```
+
+Il installe l'agent `navigateur` (Chromium headless par Playwright) dans `~/.claude/agents/`.
+Il faut `node` et `npx` dans le PATH (sous WSL, ceux de Linux, pas ceux de Windows). Le skill
+donne la commande à lancer si Chromium manque. L'agent n'est visible qu'à la session suivante.
+
+> Pourquoi un skill et pas directement dans le plugin : un agent livré par un plugin ne peut pas
+> déclarer son propre serveur MCP. Installé dans `~/.claude/`, `navigateur` démarre Playwright
+> pour lui seul, au lieu de le lancer avec chaque session.
+
+### 5. Les autres personnes du dépôt
+
+Elles n'ont rien à initialiser : le `.claude/settings.json` commité déclare le plugin.
+
+1. Remplir les prérequis ci-dessus (accès à ce dépôt, identifiants git).
+2. Cloner le dépôt, ouvrir Claude Code dedans, accepter la confiance du dossier : Claude Code
+   propose d'installer la marketplace et le plugin.
+3. Si Claude Code signale le plugin comme « enabled in project settings but isn't installed » :
+
+   ```bash
+   claude plugin install methode@claude-outils --scope project
+   ```
+
+## Au quotidien
+
+Demander une tâche à Claude comme d'habitude. Le `CLAUDE.md` lui fait suivre le cycle :
+
+1. il crée un worktree et y travaille, seul ou avec des sous-agents `methode:implementeur` ;
+2. il lance `scripts/verifier.sh`, puis la relecture adaptée au risque ;
+3. il commite sur sa branche et demande « Fusionner `<branche>` dans main ? », avec un résumé ;
+4. sur votre accord, il fusionne en squash et supprime le worktree. **Vous poussez.**
+
+Ce que livre le plugin :
 
 | Élément | Nom à l'usage | Rôle |
 |---|---|---|
 | Agent | `methode:implementeur` | tâche de code bornée dans son worktree, vérifiée et commitée sur sa branche |
 | Agent | `methode:auditeur` | audit en lecture seule, rapport de constats vérifiés |
-| Skill | `/methode:initialiser-methode` | met un dépôt en conformité : scripts, CLAUDE.md, settings.json |
+| Skill | `/methode:initialiser-methode` | met un dépôt en conformité ; `mise-a-jour` pour reporter un nouveau moteur de scripts |
 | Skill | `/methode:simplify-review` | `/simplify` puis `/code-review`, sur le diff courant ou une branche |
 | Skill | `/methode:dependabot` | revue des PR Dependabot, verdict et actions sur accord |
 | Skill | `/methode:installer-navigateur` | installe l'agent `navigateur` (Playwright) dans `~/.claude/` |
-| Skill | `/methode:reprendre-sessions` | rouvre les sessions restées dans des worktrees (WSL) |
-| Gabarits | `modeles/` | `verifier.sh`, `preparer-worktree.sh`, sections CLAUDE.md, settings.json |
+| Skill | `/methode:reprendre-sessions` | rouvre, après un redémarrage, les sessions restées dans des worktrees (WSL et Windows Terminal) |
 
-Documentation :
-- [Convention](plugins/methode/docs/convention.md) — le cycle d'une tâche et ce que chaque dépôt
-  doit fournir (scripts, CLAUDE.md, settings.json).
-- [Scripts](plugins/methode/docs/scripts.md) — fonctionnement et interface de chaque script, bloc
-  PROJET de `verifier.sh`.
-
-Le préfixe `methode:` est ajouté par Claude Code à tout ce que livre un plugin : dans un
-`CLAUDE.md`, écrire `subagent_type: "methode:implementeur"`.
-
-## Installer
-
-### Pour un dépôt (recommandé)
-
-Déclarer le plugin dans le `.claude/settings.json` **versionné** du dépôt
-(`/methode:initialiser-methode` le fait) :
-
-```json
-"extraKnownMarketplaces": {
-  "claude-outils": { "source": { "source": "github", "repo": "<compte>/claude-outils" } }
-},
-"enabledPlugins": { "methode@claude-outils": true }
-```
-
-Quiconque clone le dépôt et accepte la confiance du dossier à l'ouverture de Claude Code reçoit la
-marketplace. Si Claude Code signale ensuite le plugin comme « enabled in project settings but
-isn't installed » :
-
-```bash
-claude plugin install methode@claude-outils --scope project
-```
-
-### Pour soi, sur un poste
-
-```
-/plugin marketplace add <compte>/claude-outils
-/plugin install methode@claude-outils
-```
-
-### Dépôt privé
-
-Claude Code clone la marketplace avec les identifiants git du poste : clé SSH chargée dans
-`ssh-agent`, ou en HTTPS `gh auth login` puis `gh auth setup-git`. Un collaborateur doit avoir
-accès en lecture au dépôt GitHub, sinon l'installation échoue.
-
-### Agent navigateur
-
-Un agent livré par un plugin ne peut pas déclarer de serveur MCP. Or `navigateur` démarre son
-propre Playwright, pour lui seul (un MCP de plugin démarrerait avec chaque session). Il
-s'installe donc dans `~/.claude/agents/`, une fois par poste : `/methode:installer-navigateur`.
+Claude Code préfixe par `methode:` tout ce que livre le plugin : dans un `CLAUDE.md`, écrire
+`subagent_type: "methode:implementeur"`.
 
 ## Mettre à jour
 
-`plugin.json` ne fixe **pas** de `version` : la version est alors le commit, et chaque commit
-poussé est livré. (Une `version` fixée bloquerait les mises à jour tant qu'on ne la change pas.)
+`plugin.json` ne fixe **pas** de `version` : la version est le commit, et chaque commit poussé ici
+est livré. (Une `version` fixée bloquerait les mises à jour tant qu'on ne la change pas.)
 
-- Récupérer la dernière version : `/plugin marketplace update claude-outils`, ou activer
-  « Enable auto-update » pour cette marketplace dans `/plugin` > Marketplaces (désactivé par
-  défaut pour une marketplace tierce).
-- Les scripts `verifier.sh` et `preparer-worktree.sh` sont copiés dans chaque dépôt : un
-  changement de leur moteur se reporte par `/methode:initialiser-methode mise-a-jour`, dépôt par
-  dépôt.
-- Un changement de `navigateur.md` ou de `nettoyer-playwright.sh` : relancer
-  `/methode:installer-navigateur`.
+- **Le plugin** : `/plugin marketplace update claude-outils`, ou activer « Enable auto-update »
+  pour cette marketplace dans `/plugin` > Marketplaces (désactivé par défaut pour une marketplace
+  tierce).
+- **Les scripts d'un dépôt** : `verifier.sh` et `preparer-worktree.sh` sont copiés dans chaque
+  dépôt, pas appelés depuis le plugin. Pour reporter un changement de leur moteur, lancer
+  `/methode:initialiser-methode mise-a-jour` dans le dépôt : il garde le bloc PROJET et remplace
+  le reste.
+- **L'agent navigateur** : relancer `/methode:installer-navigateur`.
 
-## Développer
+## Développer le plugin
 
 ```bash
 claude --plugin-dir ~/claude-outils/plugins/methode   # charge la copie de travail
@@ -94,7 +145,11 @@ claude plugin validate ~/claude-outils                # manifestes et structure
 pousser. Gabarits de scripts : les essayer dans un dépôt jetable (cache, worktree, échec, codes
 de sortie) avant de pousser.
 
-Ce que contient le dépôt :
+Documentation :
+- [Convention](plugins/methode/docs/convention.md) : le cycle d'une tâche et ce que chaque dépôt
+  doit fournir.
+- [Scripts](plugins/methode/docs/scripts.md) : fonctionnement et interface de chaque script, bloc
+  PROJET de `verifier.sh`.
 
 ```
 .claude-plugin/marketplace.json   la marketplace (un plugin, source ./plugins/methode)
@@ -109,20 +164,8 @@ plugins/methode/
 
 ## Ce qui n'est pas ici
 
-- **Outils propres à un projet** (déploiement, démo locale, agent connecté à un service) : dans
-  le `.claude/` de ce projet, versionnés avec lui.
-- **Skills personnels hors développement** (relecture de documents, facturation) : skills du
-  compte claude.ai, synchronisés sur chaque poste et disponibles aussi sur claude.ai.
+- **Outils propres à un projet** (déploiement, démo locale, agent connecté à un service) : dans le
+  `.claude/` de ce projet, versionnés avec lui.
+- **Skills hors développement** (relecture de documents, facturation) : skills du compte
+  claude.ai.
 - **Skills de tiers** (`find-skills`, `web-design-guidelines`) : installés depuis leur source.
-
-## Migrer ETIC Docs
-
-À faire après avoir poussé ce dépôt et installé le plugin :
-
-1. Dans `etic_docs` : `.claude/settings.json` déclare le plugin ; `CLAUDE.md` passe à
-   `methode:implementeur` / `methode:auditeur` ; supprimer `.claude/agents/implementeur.md` et
-   `auditeur.md`.
-2. Dans `~/.claude/skills/` : supprimer `simplify-review` et `dependabot` (doublons du plugin).
-3. `scripts/verifier.sh` et `preparer-worktree.sh` d'ETIC Docs restent tels quels : ils sont
-   l'origine des gabarits et portent des particularités (dérive du venv, tests croisés) que le
-   moteur commun n'a pas.

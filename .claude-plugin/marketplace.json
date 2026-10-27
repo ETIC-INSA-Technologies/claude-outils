@@ -1,7 +1,7 @@
 {
   "$schema": "https://anthropic.com/claude-code/marketplace.schema.json",
   "name": "claude-outils",
-  "description": "Outils Claude Code de Lino : méthode de travail en worktrees, agents et skills communs à tous ses projets",
+  "description": "Outils Claude Code : méthode de travail en worktrees, agents et skills réutilisables dans tout dépôt",
   "owner": {
     "name": "Lino"
   },

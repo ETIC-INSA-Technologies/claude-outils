@@ -72,8 +72,8 @@ les sections.
 ## 4. `.claude/settings.json`
 
 Fusionner `modeles/settings.json` dans l'existant (garder les clés et permissions présentes).
-`{{DEPOT_GITHUB}}` : le dépôt de la marketplace (`<compte>/claude-outils`), à demander s'il n'est
-pas connu (`claude plugin marketplace list`).
+`{{DEPOT_GITHUB}}` : le dépôt de la marketplace, `ETIC-INSA-Technologies/claude-outils` (à
+confirmer avec `claude plugin marketplace list`).
 
 ## 5. Vérification et compte rendu
 
