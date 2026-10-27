@@ -30,7 +30,9 @@ Rien n'est commité ni poussé par ce skill : il prépare les fichiers, les vér
 Copier le gabarit, puis remplir le bloc PROJET : une entrée `DEPENDANCES` par répertoire de
 dépendances installé, associé au fichier qui déclare ces dépendances (`pyproject.toml`,
 `package-lock.json`, `uv.lock`…). Un projet sans dépendances installées garde un tableau vide.
-`chmod +x`.
+`INSTALLATION` : pour chaque `node_modules` (installation de quelques secondes), `npm ci
+--no-audit --no-fund` (pnpm, yarn : leur installation `--frozen-lockfile`) ; pas de venv (trop
+lent, et un venv éditable importerait le code de main). `chmod +x`.
 
 ## 2. `scripts/verifier.sh`
 
@@ -44,7 +46,9 @@ Copier le gabarit, puis remplir le bloc PROJET **à partir de la CI** (c'est ell
 - `etapes_projet` : une `etape` par commande de la CI, en reprenant ses commandes exactes, avec
   la liste **complète** de ce qu'elle lit (un chemin oublié = un cache faux) ; `--lourd` pour les
   suites de tests et les builds ; `--si` pour ce qui dépend d'un service local (Docker) ;
-  `--ecrit` pour un générateur dont la sortie est commitée. Retirer le `exit 2` du gabarit.
+  `--ecrit <chemin>` pour un générateur dont la sortie est commitée (une mise à jour du moteur
+  depuis l'ancien `--ecrit` sans argument : y ajouter le chemin généré). Retirer le `exit 2` du
+  gabarit.
 - `controles_projet` : par environnement npm, `npm_retard` (sans réseau) ; et, pour chaque audit
   de dépendances de la CI, un `controle --quotidien` qui en reprend le niveau (`npm_audit`,
   `pip_audit`, ou la commande de la CI). Un audit ne devient jamais une étape : un avis publié
@@ -57,8 +61,9 @@ Ne pas reprendre ce qui exige des secrets (images, déploiement) : le noter en t
 
 Dans chacun des deux scripts, garder le bloc PROJET du dépôt et remplacer le reste par celui du
 gabarit. Montrer le diff (`git diff`) : une adaptation locale du moteur serait perdue, la
-signaler avant d'écrire. Puis mettre le bloc PROJET au niveau du gabarit : une fonction qu'il
-attend et que le bloc n'a pas (`controles_projet`) s'ajoute comme à l'étape 2 ; un marqueur npm
+signaler avant d'écrire. Puis mettre le bloc PROJET au niveau du gabarit : ce qu'il attend et
+que le bloc n'a pas (`controles_projet` dans `verifier.sh`, `INSTALLATION` dans
+`preparer-worktree.sh`) s'ajoute comme aux étapes 1 et 2 ; un marqueur npm
 `cat <dossier>/node_modules/.package-lock.json` devient `npm_versions <dossier>`.
 Contrôle final : la partie qui suit le bloc PROJET est identique au gabarit (`diff` des deux à
 partir de la ligne « Moteur commun » pour `verifier.sh`, de la fin du bloc PROJET pour

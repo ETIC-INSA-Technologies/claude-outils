@@ -21,7 +21,7 @@ Méthode du plugin `methode` (dépôt claude-outils) : `docs/convention.md` du p
   (outil différé : `ToolSearch`), puis `scripts/preparer-worktree.sh` (relie les dépendances
   installées au checkout principal — ne jamais y lancer d'installation, elle écrirait dans celles
   de `main` ; un `package-lock.json` modifié reçoit du script des `node_modules` propres au
-  worktree). Ne pas créer un worktree depuis une branche non fusionnée (seuls les sous-agents
+  worktree, quand le dépôt en déclare l'installation). Ne pas créer un worktree depuis une branche non fusionnée (seuls les sous-agents
   partent de la branche de leur session). Lecture, diagnostic, audit sans correction : sur `main`,
   rien à commiter.
 - **Un worktree part du dernier commit** : il ne voit pas les modifications non commitées de `main`.

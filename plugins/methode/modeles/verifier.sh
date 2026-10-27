@@ -71,9 +71,9 @@ corriger_projet() {
 #   --lourd                 prend le verrou commun à tous les worktrees pendant l'exécution
 #   --si <test> <raison>    jouée seulement si la commande <test> réussit ; sinon ⚠, sauf si
 #                           un succès est déjà en cache pour la même empreinte
-#   --ecrit                 la commande régénère des fichiers suivis qu'elle lit (code généré) :
-#                           c'est l'état qu'elle laisse qui est mis en cache, et un fichier
-#                           régénéré est signalé (à commiter)
+#   --ecrit <chemin>        la commande régénère ce chemin suivi, qu'elle lit aussi (code
+#                           généré) : s'il change, c'est l'état qu'elle laisse qui est mis en
+#                           cache, et il est signalé (à commiter)
 #   --couverte-par <id> <commande>
 #                           étape incluse dans une autre, qui lit les mêmes entrées : un succès
 #                           de celle-ci pour la même empreinte vaut succès
@@ -117,7 +117,7 @@ etapes_projet() {
   #     ".venv/bin/python -m pytest" -- src tests pyproject.toml @venv
   # fi
   # if veut front; then
-  #   etape --ecrit front-types "front : types générés" '.' \
+  #   etape --ecrit front/src/types front-types "front : types générés" '.' \
   #     "cd front && npm run -s gen:types" -- src front/src/types front/scripts @node
   #   etape --lourd front-tests "front : vitest" '^ +Tests ' \
   #     "cd front && npm test" -- front @node
@@ -180,13 +180,7 @@ cd "$racine" || exit 2
 # Journaux et verrou du worktree ; cache des succès et verrou lourd : communs.
 etat="$(git rev-parse --absolute-git-dir)/verifier"
 commun="$(git rev-parse --path-format=absolute --git-common-dir)/verifier"
-mkdir -p "$etat" "$commun/ok"
-
-# Dans un worktree : relier les dépendances installées de main, et refuser des dépendances
-# déclarées différentes de celles de main (le script le dit sur la sortie d'erreur).
-if [[ -x scripts/preparer-worktree.sh ]]; then
-  scripts/preparer-worktree.sh --silencieux || exit 2
-fi
+mkdir -p "$etat" "$commun/ok" "$commun/controles"
 
 # Une seule vérification à la fois par worktree.
 exec 9> "$etat/verrou"
@@ -195,8 +189,14 @@ if ! flock -n 9; then
   flock 9
 fi
 
+# Dans un worktree : relier les dépendances installées de main, et refuser des dépendances
+# déclarées différentes de celles de main (le script le dit sur la sortie d'erreur). Sous le
+# verrou : le script peut installer une copie propre au worktree, deux à la fois la casseraient.
+if [[ -x scripts/preparer-worktree.sh ]]; then
+  scripts/preparer-worktree.sh --silencieux 9>&- || exit 2
+fi
+
 # Les succès de plus de deux semaines ne servent plus, ni les contrôles de plus de deux jours.
-mkdir -p "$commun/controles"
 find "$commun/ok" -type f -mtime +14 -delete 2> /dev/null
 find "$commun/controles" -type f -mtime +2 -delete 2> /dev/null
 
@@ -218,6 +218,11 @@ _npm_installes() {
   node -e '
 const fs = require("fs"), path = require("path");
 const [dossier, mode] = process.argv.slice(1);
+// Pas de node_modules : aucune version (le marqueur vide arrête le script), un seul constat.
+if (!fs.existsSync(path.join(dossier, "node_modules"))) {
+  if (mode !== "versions") console.log("node_modules absent");
+  process.exit(0);
+}
 const paquets = JSON.parse(fs.readFileSync(path.join(dossier, "package-lock.json"))).packages;
 const racine = paquets[""] || {};
 const directs = new Set(["dependencies", "devDependencies", "optionalDependencies"]
@@ -262,14 +267,15 @@ for (const [nom, avis] of Object.entries(rapport.vulnerabilities).sort())
 
 # pip_audit <python> : `pip-audit --strict` de l'environnement figé (`pip freeze
 # --exclude-editable` : le paquet du projet, installé en éditable, n'est pas sur PyPI), une
-# vulnérabilité par ligne ; pip-audit doit être installé dans cet environnement. Code 1 si
-# l'audit n'a pas abouti.
+# vulnérabilité par ligne ; pip-audit doit être installé dans cet environnement. Le gel est
+# complet : `--no-deps --disable-pip` évite à pip-audit un venv temporaire et une résolution
+# (0,4 s au lieu de 8). Code 1 si l'audit n'a pas abouti.
 pip_audit() {
   local gel rapport
   gel=$(mktemp)
   "$1" -m pip freeze --exclude-editable > "$gel" 2> /dev/null &&
-    rapport=$(timeout 180 "$1" -m pip_audit --strict --progress-spinner off -r "$gel" -f json \
-      2> /dev/null)
+    rapport=$(timeout 180 "$1" -m pip_audit --strict --progress-spinner off --no-deps \
+      --disable-pip -r "$gel" -f json 2> /dev/null)
   rm -f "$gel"
   "$1" -I -c '
 import json, sys
@@ -286,11 +292,9 @@ for paquet in paquets:
 ' <<< "${rapport:-}"
 }
 
-# État des dépendances installées, une fois par exécution.
+# État des dépendances installées : évalué à la première étape ou au premier contrôle qui cite
+# le marqueur, puis gardé ; un marqueur qu'aucune cible demandée ne cite ne coûte rien.
 declare -A etat_marqueurs=()
-for m in "${!MARQUEURS[@]}"; do
-  etat_marqueurs[$m]=$(eval "${MARQUEURS[$m]}" 2> /dev/null 8>&- 9>&-)
-done
 
 # lus_valides <id> <lus…> : chaque marqueur cité existe et a rendu quelque chose.
 lus_valides() {
@@ -302,6 +306,8 @@ lus_valides() {
       echo "✘ $id : marqueur $a absent de MARQUEURS" >&2
       exit 2
     fi
+    [[ -v "etat_marqueurs[$a]" ]] ||
+      etat_marqueurs[$a]=$(eval "${MARQUEURS[$a]}" 2> /dev/null 8>&- 9>&-)
     if [[ -z "${etat_marqueurs[$a]}" ]]; then
       echo "✘ $id : le marqueur $a ne rend rien (${MARQUEURS[$a]}) — dépendances installées ?" >&2
       exit 2
@@ -342,11 +348,11 @@ empreinte() {
 declare -i en_cache=0 executees=0 echecs=0
 declare -a non_jouees=() # identifiants des étapes sautées faute de leur condition --si
 etape() {
-  local lourd=0 ecrit=0 si="" raison="" id_large="" commande_large=""
+  local lourd=0 ecrit="" si="" raison="" id_large="" commande_large=""
   while [[ "$1" == --* ]]; do
     case "$1" in
       --lourd) lourd=1 && shift ;;
-      --ecrit) ecrit=1 && shift ;;
+      --ecrit) ecrit=$2 && shift 2 ;;
       --si) si=$2 raison=$3 && shift 3 ;;
       --couverte-par) id_large=$2 commande_large=$3 && shift 3 ;;
       *)
@@ -403,28 +409,28 @@ etape() {
       fi
     fi
   fi
-  local debut=${EPOCHREALTIME%.*} journal="$etat/$id.log" code
+  local debut=${EPOCHREALTIME%.*} journal="$etat/$id.log" code genere_avant=""
+  [[ -z "$ecrit" ]] || genere_avant=$(empreinte "" "$ecrit")
   bash -c "$commande" > "$journal" 2>&1 8>&- 9>&-
   code=$?
   ((lourd)) && exec 8>&-
   executees+=1
-  local duree=$((${EPOCHREALTIME%.*} - debut)) resume apres note=""
+  local duree=$((${EPOCHREALTIME%.*} - debut)) resume apres note="" regenere=0
   resume=$(grep -E -- "$motif" "$journal" | tail -1 |
     sed -E 's/\x1b\[[0-9;]*m//g; s/^[[:space:]=]+//; s/[[:space:]=]+$//')
   [[ -n "$resume" ]] || resume="ok"
   if ((code == 0)); then
     apres=$(empreinte "$commande" "$@")
-    if ((ecrit)); then
-      # L'étape écrit les fichiers qu'elle vérifie : c'est l'état qu'elle laisse qui est vert.
+    if [[ -n "$ecrit" && "$(empreinte "" "$ecrit")" != "$genere_avant" ]]; then
+      # L'étape a régénéré ce qu'elle vérifie : c'est l'état qu'elle laisse qui est vert.
+      regenere=1
       succes="$commun/ok/$id.$apres"
-      if [[ "$apres" != "$avant" ]]; then
-        note=" (fichiers régénérés : à inclure dans le diff)"
-        avertissements+=("$libelle : fichiers régénérés, à commiter")
-      fi
+      note=" (fichiers régénérés : à inclure dans le diff)"
+      avertissements+=("$libelle : fichiers régénérés, à commiter")
     fi
-    # Pour les autres, un fichier modifié pendant l'exécution (autre session, autre agent)
-    # rend le résultat douteux : il n'est pas mis en cache.
-    if ((ecrit)) || [[ "$apres" == "$avant" ]]; then
+    # Un autre fichier lu, modifié pendant l'exécution (autre session, autre agent), rend le
+    # résultat douteux : il n'est pas mis en cache.
+    if ((regenere)) || [[ "$apres" == "$avant" ]]; then
       printf '%s\n%s\n' "$(date '+%d/%m %H:%M')" "$resume" > "$succes"
       printf '✔ %-26s %3ss — %s%s\n' "$libelle" "$duree" "$resume" "$note"
     else
@@ -441,8 +447,9 @@ etape() {
 # --- Contrôles ------------------------------------------------------------------------------
 # Options : voir le bloc PROJET. Tous tournent en arrière-plan pendant les étapes ; leurs
 # constats sont affichés après elles, dans l'ordre de déclaration.
-declare -a controle_ids=() controle_libelles=() controle_conseils=() controle_sorties=()
-declare -a controle_pids=() controle_quotidiens=()
+# Un contrôle déclaré par élément : identifiant, libellé, conseil, sortie, pid, quotidien,
+# séparés par \x1f (aucun champ ne contient de saut de ligne).
+declare -a controles=()
 controle() {
   local quotidien=0 conseil=""
   while [[ "$1" == --* ]]; do
@@ -468,32 +475,36 @@ controle() {
     sortie="$etat/controle-$id"
     rm -f "$sortie"
   fi
-  # Résultat du jour, ou échec de moins d'une heure : retenu pour la journée, un échec réseau
-  # masquerait un avis publié dans l'après-midi.
-  if ((quotidien && !force)) &&
-    [[ -f "$sortie" || -n $(find "$sortie.echec" -mmin -60 2> /dev/null) ]]; then
-    :
-  else
+  # Un contrôle quotidien est rejoué faute de résultat du jour et d'échec de moins d'une heure :
+  # retenu pour la journée, un échec réseau masquerait un avis publié dans l'après-midi.
+  if ((!quotidien || force)) ||
+    [[ ! -f "$sortie" && -z $(find "$sortie.echec" -mmin -60 2> /dev/null) ]]; then
+    # --force : un échec ne doit pas laisser afficher le résultat d'avant comme s'il était neuf.
+    ((force)) && rm -f "$sortie"
     (
+      # Un autre lancement (autre worktree, autre agent) fait peut-être le même contrôle :
+      # l'attendre, puis reprendre son résultat plutôt que refaire l'audit.
+      flock 7
+      ((quotidien && !force)) && [[ -f "$sortie" ]] && exit 0
       if eval "$commande" > "$sortie.$BASHPID" 2> "$etat/$id.log"; then
         mv "$sortie.$BASHPID" "$sortie"
       else
         rm -f "$sortie.$BASHPID"
         ((quotidien)) && touch "$sortie.echec"
       fi
-    ) 8>&- 9>&- &
+    ) 7> "$sortie.lock" 8>&- 9>&- &
     pid=$!
   fi
-  controle_ids+=("$id") controle_libelles+=("$libelle") controle_conseils+=("$conseil")
-  controle_sorties+=("$sortie") controle_pids+=("$pid") controle_quotidiens+=("$quotidien")
+  local s=$'\x1f'
+  controles+=("$id$s$libelle$s$conseil$s$sortie$s$pid$s$quotidien")
 }
 
 constats_controles() {
-  local i libelle sortie pid nombre
-  for i in "${!controle_ids[@]}"; do
-    libelle=${controle_libelles[i]} sortie=${controle_sorties[i]} pid=${controle_pids[i]}
+  local c id libelle conseil sortie pid quotidien nombre
+  for c in "${controles[@]}"; do
+    IFS=$'\x1f' read -r id libelle conseil sortie pid quotidien <<< "$c"
     if [[ -n "$pid" ]]; then
-      if ((controle_quotidiens[i])) && kill -0 "$pid" 2> /dev/null; then
+      if ((quotidien)) && kill -0 "$pid" 2> /dev/null; then
         echo "… $libelle : contrôle quotidien en cours (réseau)"
       fi
       wait "$pid"
@@ -501,8 +512,8 @@ constats_controles() {
     if [[ ! -f "$sortie" ]]; then
       # Un contrôle quotidien échoue faute de réseau : silencieux. Les autres ne doivent pas
       # échouer, et un contrôle muet passerait pour un contrôle sans constat.
-      ((controle_quotidiens[i])) && continue
-      echo "⚠ $libelle : contrôle impossible — journal : $etat/${controle_ids[i]}.log"
+      ((quotidien)) && continue
+      echo "⚠ $libelle : contrôle impossible — journal : $etat/$id.log"
       avertissements+=("$libelle : contrôle impossible")
       continue
     fi
@@ -511,7 +522,7 @@ constats_controles() {
     echo "⚠ $libelle : $nombre constat(s)"
     head -8 "$sortie" | sed 's/^/    /'
     ((nombre > 8)) && echo "    … et $((nombre - 8)) autre(s) : $sortie"
-    [[ -z "${controle_conseils[i]}" ]] || echo "  ${controle_conseils[i]}"
+    [[ -z "$conseil" ]] || echo "  $conseil"
     avertissements+=("$libelle : $nombre constat(s)")
   done
 }

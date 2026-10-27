@@ -12,9 +12,10 @@
 # Un lien partage les dépendances avec main : on n'installe jamais rien à travers lui (un
 # `pip install` ou un `npm install` dans le worktree écrirait dans les dépendances de main).
 # À chaque exécution, les déclarations de dépendances du worktree sont comparées à celles de
-# main. Un `package-lock.json` différent (mise à jour, correctif d'audit) : le lien est retiré
-# et `npm ci` installe des node_modules propres au worktree, en quelques secondes. Toute autre
-# divergence rend la vérification impossible avec les dépendances partagées : le script échoue.
+# main. Une déclaration différente dont le bloc PROJET donne la commande d'installation
+# (`npm ci` pour un package-lock.json, quelques secondes) : le lien est retiré et une copie
+# propre au worktree est installée. Toute autre divergence rend la vérification impossible avec
+# les dépendances partagées : le script échoue.
 # `scripts/verifier.sh` l'appelle à chaque démarrage.
 #
 # Code de sortie : 0 si tout est relié ou installé et conforme, 1 sinon.
@@ -28,6 +29,13 @@ declare -A DEPENDANCES=(
   # [".venv"]="pyproject.toml"
   # ["node_modules"]="package-lock.json"
   # ["front/node_modules"]="front/package-lock.json"
+)
+# Répertoire relié → commande qui l'installe depuis son fichier de déclaration, lancée dans son
+# dossier parent. Une déclaration différente de main (mise à jour, correctif d'audit) : le lien
+# est retiré et la commande installe une copie propre au worktree. Sans commande, la divergence
+# fait échouer. Une commande lente (venv complet) n'a pas sa place ici.
+declare -A INSTALLATION=(
+  # ["front/node_modules"]="npm ci --no-audit --no-fund"
 )
 # └─ fin du bloc PROJET ─────────────────────────────────────────────────────────────────
 
@@ -63,6 +71,16 @@ EOF
   fi
 }
 
+# memes_declarations <fichier de déclaration> : le worktree déclare ce que main déclare.
+# Fichiers identiques d'abord : rien à analyser (le cas courant).
+memes_declarations() {
+  cmp -s "$racine/$1" "$principal/$1" ||
+    cmp -s <(declarations "$racine/$1") <(declarations "$principal/$1")
+}
+
+# Un bloc PROJET d'avant INSTALLATION : aucune installation déclarée.
+declare -p INSTALLATION > /dev/null 2>&1 || declare -A INSTALLATION=()
+
 code=0
 for chemin in "${!DEPENDANCES[@]}"; do
   cible="$racine/$chemin"
@@ -86,25 +104,39 @@ for chemin in "${!DEPENDANCES[@]}"; do
     code=1
     continue
   fi
-  # Une vraie installation locale (pas un lien) a le droit de différer de main.
-  [[ -L "$cible" ]] || continue
-  cmp -s <(declarations "$racine/$verrou") <(declarations "$principal/$verrou") && continue
-  if [[ "$verrou" == */package-lock.json || "$verrou" == package-lock.json ]] &&
-    [[ "$(dirname "$verrou")" == "$(dirname "$chemin")" ]]; then
-    # Affiché même en --silencieux : c'est une action, pas un état.
-    echo "… $verrou différent de main : $chemin propre au worktree (npm ci)"
-    unlink "$cible"
-    journal=$(mktemp)
-    if (cd "$(dirname "$cible")" && npm ci --no-audit --no-fund) > "$journal" 2>&1; then
+  # Copie propre au worktree installée par ce script (sa marque garde le hash de la déclaration
+  # installée) : réinstallée quand la déclaration change encore, rendue au lien de main quand
+  # elle y revient. Une installation locale faite à la main (sans marque) a le droit de différer
+  # de main : laissée telle quelle. Les messages d'action s'affichent même en --silencieux.
+  marque="$cible/.preparer-worktree"
+  if [[ ! -L "$cible" ]]; then
+    [[ -f "$marque" ]] || continue
+    if memes_declarations "$verrou"; then
+      rm -rf "$cible"
+      ln -s "$source" "$cible"
+      echo "… $verrou revenu à celui de main : $chemin relié de nouveau au checkout principal"
+      continue
+    fi
+    [[ "$(cat "$marque")" == "$(git hash-object "$racine/$verrou")" ]] && continue
+  elif memes_declarations "$verrou"; then
+    continue
+  fi
+  installation=${INSTALLATION[$chemin]:-}
+  if [[ -n "$installation" ]]; then
+    echo "… $verrou différent de main : $chemin propre au worktree ($installation)"
+    # Le lien d'abord (unlink ne suit jamais sa cible : celle de main reste intacte), ou la copie
+    # périmée.
+    if [[ -L "$cible" ]]; then unlink "$cible"; else rm -rf "$cible"; fi
+    if journal=$(cd "$(dirname "$cible")" && bash -c "$installation" 2>&1); then
+      git hash-object "$racine/$verrou" > "$marque"
       echo "✔ $chemin installé dans le worktree"
     else
       # Une installation partielle passerait ensuite pour « déjà présente ».
-      [[ -L "$cible" ]] || rm -rf "$cible"
-      echo "✘ $chemin : npm ci en échec" >&2
-      tail -n 15 "$journal" | sed 's/^/    /' >&2
+      rm -rf "$cible"
+      echo "✘ $chemin : installation en échec" >&2
+      tail -n 15 <<< "$journal" | sed 's/^/    /' >&2
       code=1
     fi
-    rm -f "$journal"
   else
     echo "✘ $verrou : dépendances différentes de main." >&2
     echo "  Impossible de vérifier avec $chemin partagé (lien vers main) ;" >&2

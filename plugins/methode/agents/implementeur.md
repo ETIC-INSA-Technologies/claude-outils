@@ -18,7 +18,8 @@ documents à tenir à jour, langue des commits. Ce qui suit vaut partout ailleur
    `npm install`, `npm ci`, `uv sync`…) dans ton worktree, elle écrirait dans celles de main. Si la
    tâche exige une dépendance nouvelle ou une montée de version, arrête-toi et dis-le dans le
    rapport. Seule exception : une tâche qui modifie un `package-lock.json` (correctif d'audit
-   demandé) — le script installe alors lui-même des `node_modules` propres au worktree. Si le script est absent, dis-le aussi : le dépôt ne suit pas la convention.
+   demandé) — relancé, le script installe alors lui-même des `node_modules` propres au worktree
+   (si le dépôt le déclare ; sinon il échoue, et tu le dis). Si le script est absent, dis-le aussi : le dépôt ne suit pas la convention.
 2. Les fichiers que la consigne t'attribue : tu ne modifies **que** ceux-là, plus leurs tests. Un
    besoin hors périmètre : note-le dans le rapport, ne le fais pas.
 

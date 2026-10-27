@@ -70,7 +70,7 @@ etapes_projet() {
 | `<lus…>` | chemins et marqueurs `@…` ; **tout** ce que la commande lit, sinon le cache ment |
 | `--lourd` | verrou commun à tous les worktrees |
 | `--si <test> <raison>` | n'est jouée que si `<test>` réussit (ex. `docker info`) ; sinon `⚠ non jouée` |
-| `--ecrit` | générateur dont la sortie est commitée : l'état laissé est mis en cache, un fichier régénéré donne `⚠ … à commiter` |
+| `--ecrit <chemin>` | générateur dont la sortie (`<chemin>`, aussi parmi les `<lus>`) est commitée : si elle change, l'état laissé est mis en cache et `⚠ … à commiter` ; un autre fichier lu, modifié pendant l'étape, empêche la mise en cache |
 | `--couverte-par <id> <commande>` | sous-ensemble d'une autre étape : un succès de celle-ci vaut succès |
 
 ### Contrôles
@@ -99,24 +99,28 @@ rendra rouge.
 ### Ce qu'il ne fait pas
 
 Rien qui demande des secrets (images, déploiement) : la CI reste l'arbitre. Le réseau, seulement
-en contrôle `--quotidien`, jamais en étape. Pas d'installation de dépendances (sauf `npm ci` d'un
-lockfile modifié, par `preparer-worktree.sh`).
+en contrôle `--quotidien`, jamais en étape. Pas d'installation de dépendances (sauf, par
+`preparer-worktree.sh`, la copie propre au worktree d'une déclaration modifiée).
 
 ## `preparer-worktree.sh`
 
-Bloc PROJET : `DEPENDANCES[<répertoire installé>]=<fichier de déclaration>`. Pour chaque entrée,
-dans un worktree :
+Bloc PROJET : `DEPENDANCES[<répertoire installé>]=<fichier de déclaration>`, et pour les
+installations rapides `INSTALLATION[<répertoire installé>]=<commande>` (`npm ci --no-audit
+--no-fund`, lancée dans le dossier parent du répertoire). Pour chaque entrée, dans un worktree :
 
 - absent → lien symbolique vers celui du checkout principal (absent là aussi → `✘`, à installer
   d'abord dans main) ;
 - lien cassé → `✘` ;
-- vraie installation locale (pas un lien) → laissée telle quelle ;
-- lien, mais `package-lock.json` différent de main (mise à jour, correctif d'audit) → lien
-  retiré, `npm ci` installe des `node_modules` propres au worktree (action affichée même en
-  `--silencieux`) ; un `npm ci` en échec ne laisse pas d'installation partielle → `✘` ;
-- lien, mais autre déclaration différente de main → `✘` : le worktree change les dépendances, il
-  ne peut pas être vérifié avec celles de main. Pour `pyproject.toml`, seule la table `[project]`
-  compte (une règle ruff ou pytest modifiée ne change pas le venv).
+- copie propre au worktree installée par le script (marque `.preparer-worktree`, hash de la
+  déclaration installée) → réinstallée si la déclaration change encore, reliée de nouveau à main
+  si elle y revient ;
+- autre installation locale (pas un lien, sans marque) → laissée telle quelle ;
+- lien, déclaration différente de main (mise à jour, correctif d'audit) et commande
+  d'`INSTALLATION` → lien retiré, copie propre au worktree installée (action affichée même en
+  `--silencieux`) ; une installation en échec ne laisse pas de copie partielle → `✘` ;
+- lien, déclaration différente de main, sans commande → `✘` : le worktree change les
+  dépendances, il ne peut pas être vérifié avec celles de main. Pour `pyproject.toml`, seule la
+  table `[project]` compte (une règle ruff ou pytest modifiée ne change pas le venv).
 
 ## `nettoyer-playwright.sh`
 
