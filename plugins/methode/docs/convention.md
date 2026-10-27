@@ -83,6 +83,25 @@ projet. S'il demande de tenir des documents à jour « dans le même commit », 
 - `extraKnownMarketplaces` + `enabledPlugins` : déclarent le plugin, pour que quiconque clone le
   dépôt l'obtienne (voir le README du dépôt claude-outils).
 
+## Dépendances surveillées, reports datés
+
+Objectif : une CI verte sur le dernier push vaut une prod sans faille connue, qui tourne les
+versions testées. Trois règles, que `scripts/verifier.sh` contrôle lors d'une vérification
+complète (contrôles du moteur, [scripts.md](scripts.md#contrôles-du-moteur)) :
+
+- **Tout manifeste est surveillé par Dependabot.** Lockfiles, Dockerfiles, compose, workflows :
+  chacun a son entrée `package-ecosystem` + `directory` dans `.github/dependabot.yml`. Un
+  Dockerfile oublié laisse une image de base sur une branche morte sans que rien ne le dise.
+- **Un report est une entrée datée du dépôt.** Jamais `@dependabot ignore …` en commentaire de
+  PR : la condition reste chez GitHub, invisible, et s'oublie. Une version reportée = une entrée
+  `ignore` de `dependabot.yml`, `update-types` le plus étroit possible, précédée de
+  `# échéance : AAAA-MM-JJ — <condition de levée>`, dans un commit relu. `/methode:dependabot`
+  relève à chaque passage les ignores par commentaire à reprendre et les échéances passées ou
+  dont la condition est remplie.
+- **La prod se reconstruit sans cache.** Chaque service `build:` du compose déployé a
+  `pull: true` et `no_cache: true` : ni image de base périmée, ni couche de mise à jour du
+  système en cache.
+
 ## Ce qui reste propre à chaque projet
 
 - Les skills et agents qui ne servent qu'à lui (démo locale, déploiement, agent de navigateur

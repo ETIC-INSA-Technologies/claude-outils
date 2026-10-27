@@ -115,6 +115,50 @@ retenté. `--force` l'ignore aussi.
 Le contrôle d'un audit reprend le niveau et les options du job de CI : le `⚠` annonce ce qui la
 rendra rouge.
 
+### Contrôles du moteur
+
+Trois contrôles que le moteur déclare lui-même, sans ligne dans le bloc PROJET. Ils ne tournent
+que pour une vérification complète (`tout`, celle de fin de tâche : une cible demandée par un
+agent ne les affiche pas), et chacun seulement si le dépôt a les fichiers qu'il lit (suivis ou
+non suivis non ignorés, hors `node_modules`). Sans réseau, quelques millisecondes : rejoués à
+chaque exécution, sans cache — une échéance dépend du jour. Lecture ligne à ligne en `python3`
+standard (pas de PyYAML) : les formes courantes de YAML, pas les ancres ni `extends`. Leurs
+constats sont des `⚠`, comme les autres contrôles.
+
+| Contrôle | Constat |
+|---|---|
+| `dependabot-couverture` | un manifeste sans entrée `package-ecosystem` + `directory`/`directories` (globs `*` et `**` compris) qui le couvre dans `.github/dependabot.yml` ; le constat donne l'entrée à ajouter. Sans `dependabot.yml`, tous les manifestes |
+| `dependabot-echeances` | une entrée `ignore` (`- dependency-name: …`) sans la ligne `# échéance : AAAA-MM-JJ — <condition de levée>` juste au-dessus (tiret cadratin), ou dont l'échéance est passée |
+| `deploiement-sans-cache` | un service de `docker-compose.y(a)ml` ou `compose.y(a)ml` (racine) dont le `build:` n'a pas `pull: true` et `no_cache: true` (une forme courte `build: ./dossier` non plus) |
+
+Manifestes et écosystème attendu :
+
+| Fichier | `package-ecosystem` | `directory` |
+|---|---|---|
+| `package-lock.json`, `npm-shrinkwrap.json`, `yarn.lock`, `pnpm-lock.yaml` | `npm` | son dossier |
+| `uv.lock` (le `pyproject.toml` voisin est couvert avec lui) | `uv` | son dossier |
+| `requirements*.txt`, `pyproject.toml` sans `uv.lock`, `poetry.lock`, `Pipfile.lock` | `pip` ou `uv` | son dossier |
+| `Dockerfile*`, `*.Dockerfile` (hors `.dockerignore`) | `docker` | son dossier |
+| `docker-compose*.yml`, `compose*.yml` qui ont un `image:` | `docker-compose` | son dossier |
+| `.github/workflows/*.yml` | `github-actions` | `/` (ou `/.github/workflows`) |
+| `.github/actions/<nom>/action.yml` | `github-actions` | `/.github/actions/<nom>` |
+
+Pourquoi `pull` et `no_cache` : Dokploy reconstruit les images du compose à chaque déploiement.
+Sans eux, la construction réutilise l'image de base déjà présente sur le serveur (une version
+corrigée depuis n'est pas tirée) et la couche `apk upgrade`/`apt-get upgrade` en cache (les
+correctifs du système ne sont pas appliqués) : la prod tourne autre chose que ce que la CI a
+scanné. Le prix : une construction complète à chaque déploiement, et en local avec
+`docker compose up --build`.
+
+Un dépôt qui n'en veut pas un (compose de développement seulement, rien de déployé) l'écarte
+dans le bloc PROJET, raison en commentaire :
+
+```bash
+CONTROLES_EXCLUS=(
+  deploiement-sans-cache   # compose de développement seulement, rien n'est déployé
+)
+```
+
 ### Ce qu'il ne fait pas
 
 Rien qui demande des secrets (images, déploiement) : la CI reste l'arbitre. Le réseau, seulement

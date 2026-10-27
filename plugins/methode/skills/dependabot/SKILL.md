@@ -1,6 +1,6 @@
 ---
 name: dependabot
-description: Passe en revue les PR Dependabot ouvertes du dépôt courant — lit les notes de version des paquets mis à jour, diagnostique les CI rouges, rejoue les vérifications du projet dans un worktree isolé, corrige le code si la mise à jour l'exige, rend un verdict par PR (fusionnable / à corriger / à reporter), puis propose d'exécuter lui-même les actions qui en découlent (push, commentaires, squash and merge, fermetures) après accord. À utiliser dès qu'on parle de PR Dependabot, de mises à jour de dépendances en attente ou d'une CI rouge sur un bump.
+description: Passe en revue les PR Dependabot ouvertes du dépôt courant — lit les notes de version des paquets mis à jour, diagnostique les CI rouges, rejoue les vérifications du projet dans un worktree isolé, corrige le code si la mise à jour l'exige, rend un verdict par PR (fusionnable / à corriger / à reporter), tient les reports dans dependabot.yml (ignores datés, jamais par commentaire ; échéances relevées), puis propose d'exécuter lui-même les actions qui en découlent (push, commentaires, squash and merge, fermetures) après accord. À utiliser dès qu'on parle de PR Dependabot, de mises à jour de dépendances en attente ou d'une CI rouge sur un bump.
 argument-hint: "[n° de PR…]"
 ---
 
@@ -21,6 +21,27 @@ et committer en local dans un worktree, en revanche, se font librement.
 de route (refus de permission de Claude Code, classifieur du mode auto, `403` de GitHub,
 protection de branche), s'arrêter tout de suite et demander à l'utilisateur quoi faire (§ 7) :
 ne jamais retenter la même action par un autre outil, une autre commande ou un sous-agent.
+
+**Un report se lit dans le dépôt, jamais seulement dans un commentaire.** Ne jamais proposer ni
+poster `@dependabot ignore …` : la condition est stockée chez GitHub, invisible dans le dépôt,
+et s'oublie (la majeure reportée ne revient jamais, même devenue nécessaire pour une faille). Une
+majeure (ou une version) reportée devient une entrée `ignore` de `.github/dependabot.yml`, dans
+l'entrée de son écosystème et de son répertoire, avec l'`update-types` le plus étroit possible
+(`version-update:semver-major` plutôt que toute la dépendance), précédée **juste au-dessus** d'un
+commentaire d'échéance au format exact (tiret cadratin « — ») :
+
+```yaml
+    ignore:
+      # échéance : 2027-01-31 — @hubspot/ui-extensions compatible avec React 19
+      - dependency-name: react
+        update-types: ["version-update:semver-major"]
+```
+
+Ce commentaire est ce que vérifie le contrôle `dependabot-echeances` de `scripts/verifier.sh`
+(échéance absente ou dépassée → `⚠`). L'entrée passe par un commit relu sur la base ; la PR
+n'est fermée qu'ensuite, avec un commentaire qui renvoie à l'entrée (§ 7). Raison de plus : sur
+une PR qui met à jour plusieurs dépendances, `@dependabot ignore <dépendance> major version` est
+refusé (« only available on single-dependency pull requests », constaté).
 
 ## 0. Prérequis
 
@@ -87,6 +108,44 @@ En tirer :
 Repérer aussi les **PR qui se recoupent** (ex. un groupe qui contient déjà un paquet ayant sa
 propre PR majeure, ou plusieurs PR GitHub Actions qui touchent le même workflow) : les traiter
 ensemble dans le verdict.
+
+### Reports en place
+
+À chaque passage, même avec des numéros de PR en argument :
+
+1. **Ignores posés par commentaire** (hors dépôt) :
+
+   ```bash
+   gh api "repos/OWNER/REPO/issues/comments?per_page=100" --paginate \
+     --jq '.[]|select(.user.login!="dependabot[bot]")|select(.body|test("@dependabot ignore"))
+           |{pr: (.issue_url|split("/")|last), date: .created_at, auteur: .user.login, body}'
+   ```
+
+   Pour chacun : la PR d'origine (`gh pr view <pr> --json title,body,state`) donne la dépendance
+   et la version. Proposer de le reporter dans `dependabot.yml` comme ci-dessus (échéance et
+   condition de levée à faire valider par l'utilisateur), commit dans un worktree. **Une fois ce
+   commit poussé sur la base par l'utilisateur**, et seulement alors (sinon Dependabot rouvrirait
+   aussitôt la mise à jour), proposer de retirer la condition stockée chez GitHub par un
+   commentaire sur la PR d'origine. Syntaxe de la documentation GitHub (« Dependabot pull request
+   comment commands ») :
+   - `@dependabot show <dependency name> ignore conditions` — liste les conditions stockées
+     (tableau en commentaire) : à lancer d'abord, pour lever la bonne ;
+   - `@dependabot unignore <dependency name>` — retire toutes les conditions de la dépendance ;
+   - `@dependabot unignore <dependency name> <ignore condition>` — n'en retire qu'une (ex.
+     `@dependabot unignore express [< 1.9, > 1.8.0]`) ;
+   - `@dependabot unignore *` — toutes celles du groupe.
+
+   GitHub précise qu'un `unignore` ferme la PR courante et en ouvre une nouvelle avec les mises à
+   jour désormais permises : l'entrée de `dependabot.yml` doit donc déjà couvrir la version
+   reportée. Ces commentaires sont des actions sortantes : proposées au § 6, exécutées au § 7
+   sur accord.
+2. **Ignores de `dependabot.yml`** : relever chaque entrée `ignore` et son commentaire
+   d'échéance. Proposer de **lever** (retirer l'entrée, commit relu) celles dont l'échéance est
+   dépassée ou dont la condition de levée est remplie — vérifier la condition plutôt que
+   l'attendre : la dépendance bloquante a-t-elle publié une version compatible (`gh release
+   list`, `npm view <paquet> peerDependencies`, notes de version) ? Une entrée sans commentaire
+   d'échéance : en proposer un. Une échéance dépassée dont la condition n'est pas remplie : la
+   reporter, avec une nouvelle date et la raison, plutôt que la laisser expirer en silence.
 
 Avec plus de 2 PR à analyser en profondeur, déléguer chaque PR à un sous-agent
 (`general-purpose`) avec les étapes 2 à 5 ci-dessous et le contexte de l'étape 1, puis agréger.
@@ -235,20 +294,25 @@ Un verdict par PR :
   précisément s'il dépasse le raisonnable sans validation). Indiquer où il doit atterrir.
 - **À reporter** : breaking change qui demande un vrai chantier, version amont trop fraîche ou
   connue comme buggée, incompatibilité avec une autre contrainte du projet (runtime, paquet
-  tiers pas encore compatible). Proposer la suite : laisser ouverte, fermer, ou ajouter un
-  `ignore` ciblé dans `dependabot.yml` (ex. majeure d'un paquet précis) — appliqué seulement
-  au § 7, s'il est accepté.
+  tiers pas encore compatible). Proposer la suite : laisser ouverte, ou reporter — entrée
+  `ignore` dans `dependabot.yml` avec son commentaire d'échéance (voir la règle en tête),
+  commitée dans un worktree, puis fermeture de la PR — appliqué seulement au § 7, s'il est
+  accepté. Jamais `@dependabot ignore …`.
 
 Format du rapport final (en français, concis) :
 
-1. Tableau récapitulatif : `PR | Paquets (majeures en gras) | CI | Vérifs locales | Verdict`.
+1. Tableau récapitulatif : `PR | Paquets (majeures en gras) | CI | Vérifs locales | Verdict`,
+   puis les reports en place (§ 1) : ignores par commentaire à reprendre, ignores de
+   `dependabot.yml` à lever ou à reporter.
 2. Par PR, quelques lignes : ce qui change d'important, cause de la CI rouge le cas échéant
    (avec la ligne d'erreur clé), correctif fait (fichiers, chemin du worktree, hash du commit
    local) ou à faire, raison du verdict.
 3. **Actions proposées**, numérotées, dans l'ordre d'exécution : push du correctif,
    `@dependabot rebase`, relance de CI, squash and merge (dans quel ordre si les PR se
-   recoupent), fermeture avec son commentaire, ajout d'`ignore`, création de labels manquants
-   signalés par Dependabot… Pour chaque commentaire, donner le texte exact qui sera posté.
+   recoupent), ajout ou levée d'`ignore` dans `dependabot.yml` (commit à pousser par
+   l'utilisateur), fermeture avec son commentaire, `@dependabot unignore` des reports repris
+   dans `dependabot.yml` (§ 1), création de labels manquants signalés par Dependabot… Pour
+   chaque commentaire, donner le texte exact qui sera posté.
    Signaler les actions que le compte `gh` ne peut pas faire (§ 0).
 
 Puis passer au § 7 sans attendre une relance de l'utilisateur.
@@ -286,8 +350,18 @@ S'il n'y a aucune action proposée, ne pas poser la question.
 - **Rebase** : commenter `@dependabot rebase`, puis attendre que Dependabot pousse et que la CI
   repasse avant de fusionner. Une PR périmée de plus de 30 jours n'est plus rebasée
   automatiquement mais l'est toujours sur commentaire.
-- **Fermeture** : avec un commentaire qui en donne la raison ; `@dependabot ignore this major
-  version` (ou `… this dependency`) quand le verdict est « à reporter » sur une majeure.
+- **Fermeture** : avec un commentaire qui en donne la raison. Verdict « à reporter » : d'abord
+  l'entrée `ignore` (avec son échéance) commitée et poussée sur la base, puis fermeture avec un
+  commentaire qui y renvoie, sans commande Dependabot — ex. « Reporté : entrée `ignore` de
+  `react` (majeure) dans `.github/dependabot.yml`, échéance 2027-01-31, levée quand
+  `@hubspot/ui-extensions` accepte React 19 (commit abc1234). » (Un nom de paquet à `@` va
+  entre backticks : nu, GitHub notifierait le compte du même nom.) Jamais `@dependabot ignore …`
+  (règle en tête). Si l'entrée n'est pas encore poussée, laisser la PR ouverte : la fermer
+  seule ne reporte rien, Dependabot la recrée à la prochaine version.
+- **Unignore** : seulement une fois l'entrée correspondante présente sur la base ; commencer par
+  `@dependabot show <dependency name> ignore conditions`, puis `@dependabot unignore …` (§ 1).
+  Dependabot ferme la PR où le commentaire est posté et en ouvre une autre si une mise à jour
+  est permise : la relister et l'auditer comme une PR remplaçante.
 - **Push sur la base** : avance rapide depuis le worktree (`git push origin HEAD:<base>`),
   jamais `--force`. Ne pas toucher au répertoire de travail ni à la branche locale de
   l'utilisateur.
