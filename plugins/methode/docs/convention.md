@@ -133,7 +133,8 @@ ce que l'image de base apporte (paquets Debian ou Alpine, nginx, Python, Node) l
   rejoue seul (`docker build --pull --no-cache-filter systeme`).
 - **CI** : dans le job qui construit les images, un scan Trivy par image puis le contrôle des
   cycles ; ce job et les audits tournent aussi **un matin sur trois** (`schedule`), pour qu'une
-  faille ou une fin de vie publiée entre deux commits se voie sous trois jours. Le runner n'a
+  faille ou une fin de vie publiée entre deux commits se voie sous trois jours (quatre en fin de
+  mois : `*/3` repart du 1er). Le runner n'a
   aucun cache : il construit sur les images de base du jour.
 - **`verifier.sh`** : le contrôle des cycles (réseau, quelques secondes) joué à chaque exécution,
   sans `--quotidien` : une fin de vie publiée depuis la veille est vue, une panne réseau

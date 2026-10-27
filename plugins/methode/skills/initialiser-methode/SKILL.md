@@ -151,8 +151,9 @@ production.
 
    ```yaml
      schedule:
-       # Un matin sur trois : une faille ou une fin de vie publiée entre deux commits se voit
-       # sous trois jours, pas au prochain push. Le runner n'a aucun cache : images de base du jour.
+       # Un matin sur trois (jours 1, 4… 28, 31 du mois : trois jours d'écart, quatre au plus en
+       # fin de mois) : une faille ou une fin de vie publiée entre deux commits se voit sans
+       # attendre le prochain push. Le runner n'a aucun cache : images de base du jour.
        - cron: "23 4 */3 * *"
    ```
 

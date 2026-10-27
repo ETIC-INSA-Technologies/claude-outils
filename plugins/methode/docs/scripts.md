@@ -138,7 +138,8 @@ Manifestes et écosystème attendu :
 |---|---|---|
 | `package-lock.json`, `npm-shrinkwrap.json`, `yarn.lock`, `pnpm-lock.yaml` | `npm` | son dossier |
 | `uv.lock` (le `pyproject.toml` voisin est couvert avec lui) | `uv` | son dossier |
-| `requirements*.txt`, `pyproject.toml` sans `uv.lock`, `poetry.lock`, `Pipfile.lock` | `pip` ou `uv` | son dossier |
+| `requirements*.txt`, `pyproject.toml` sans `uv.lock` | `pip` ou `uv` | son dossier |
+| `poetry.lock`, `Pipfile.lock` | `pip` | son dossier |
 | `Dockerfile*`, `*.Dockerfile` (hors `.dockerignore`) | `docker` | son dossier |
 | `docker-compose*.yml`, `compose*.yml` qui ont un `image:` | `docker-compose` | son dossier |
 | `.github/workflows/*.yml` | `github-actions` | `/` (ou `/.github/workflows`) |

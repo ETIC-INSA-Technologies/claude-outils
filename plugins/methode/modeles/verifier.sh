@@ -499,6 +499,7 @@ controle() {
   fi
   shift 4
   lus_valides "controle $id" "$@"
+  [[ " ${CONTROLES_EXCLUS[*]-} " == *" $id "* ]] && return 0
   if ((quotidien)); then
     sortie="$commun/controles/$id.$(date +%F).$(empreinte "$commande" "$@")"
   else
@@ -643,7 +644,8 @@ def entrees_dependabot(lignes):
         if not ligne.strip():
             continue
         r, texte = retrait(ligne), ligne.strip()
-        if r == 0:
+        # Les éléments de `updates` peuvent être au retrait 0 (`updates:` puis `- …`).
+        if r == 0 and not (dans_updates and texte.startswith("-")):
             dans_updates = cle_valeur(texte)[0] == "updates"
             continue
         if not dans_updates:
@@ -708,7 +710,9 @@ def ecosystemes(chemin):
         return ("uv",), (rep,)
     if nom == "pyproject.toml" and os.path.exists(os.path.join(os.path.dirname(chemin), "uv.lock")):
         return None  # couvert par l'entrée uv de son uv.lock
-    if re.fullmatch(r"requirements.*\.txt|pyproject\.toml|poetry\.lock|Pipfile\.lock", nom):
+    if nom in ("poetry.lock", "Pipfile.lock"):  # lus par l'écosystème pip seulement
+        return ("pip",), (rep,)
+    if re.fullmatch(r"requirements.*\.txt|pyproject\.toml", nom):
         return ("pip", "uv"), (rep,)
     if nom.endswith(".dockerignore"):
         return None
@@ -836,7 +840,7 @@ controles_moteur() {
   veut tout || return 0
   local tous
   local -a config manifestes composes
-  tous=$(fichiers_depot .)
+  tous=$(fichiers_depot "$MOTIF_DEPENDABOT|$MOTIF_MANIFESTES|$MOTIF_COMPOSE")
   mapfile -t config < <(grep -E "$MOTIF_DEPENDABOT" <<< "$tous" | head -1)
   mapfile -t manifestes < <(grep -E "$MOTIF_MANIFESTES" <<< "$tous")
   mapfile -t composes < <(grep -E "$MOTIF_COMPOSE" <<< "$tous")

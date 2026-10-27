@@ -123,7 +123,8 @@ for cycle in json.load(open(sys.argv[1]))["result"]["releases"]:
         fin if isinstance(fin, str) else "", derniere.get("name") or "",
         derniere.get("date") or "", code,
     ]))
-' "$fichier.json" > "$fichier.tmp" && mv "$fichier.tmp" "$fichier"
+' "$fichier.json" > "$fichier.tmp" && mv "$fichier.tmp" "$fichier" ||
+    { touch "$fichier.panne"; return 1; }
 }
 
 # cycle_de <version ou étiquette> <chiffres> : « 1.31 » de « 1.31.2-alpine » (2 chiffres),
