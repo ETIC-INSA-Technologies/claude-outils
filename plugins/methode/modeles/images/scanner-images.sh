@@ -17,7 +17,8 @@
 # future (`.trivyignore`) porte en commentaire sa justification d'atteignabilité et son échéance.
 #
 # L'image est passée à Trivy en archive (`docker save`, `--input`) : le conteneur de Trivy n'a
-# pas accès au démon Docker. La base de failles se garde dans un volume entre deux passages.
+# pas accès au démon Docker. La base de failles se garde entre deux passages dans le volume
+# `trivy-cache-<dépôt>` (voir plus bas).
 # Version de Trivy, épinglée par digest : `.github/trivy/Dockerfile`.
 #
 # Usage : .github/scripts/scanner-images.sh <image>…   (depuis la racine du dépôt)
@@ -28,6 +29,15 @@ trivy=$(sed -n 's|^FROM \(aquasec/trivy:[^ ]*@sha256:[0-9a-f]*\)$|\1|p' .github/
   exit 2
 }
 (($#)) || { echo "Usage : $0 <image>…" >&2; exit 2; }
+
+# Base de failles : un volume par dépôt, nommé d'après son checkout principal (`git rev-parse
+# --git-common-dir`), que tous ses worktrees partagent — leurs scans sont déjà sérialisés par le
+# verrou `--lourd` de scripts/verifier.sh. Un volume commun à tous les dépôts du poste ferait se
+# disputer le verrou de la base à deux scans simultanés (code 2).
+depot=$(git rev-parse --path-format=absolute --git-common-dir 2> /dev/null) &&
+  depot=$(dirname "$depot") || depot=$PWD
+depot=$(basename "$depot" | tr '[:upper:]' '[:lower:]' | tr -c 'a-z0-9_.\n-' '-')
+volume_cache="trivy-cache-$depot"
 
 archives=$(mktemp -d)
 trap 'rm -rf "$archives"' EXIT
@@ -44,7 +54,7 @@ for image in "$@"; do
   fi
   chmod 644 "$archives/image.tar"
   code=0
-  docker run --rm --volume "$archives:/scan:ro" --volume trivy-cache:/root/.cache/trivy \
+  docker run --rm --volume "$archives:/scan:ro" --volume "$volume_cache:/root/.cache/trivy" \
     "$trivy" image --quiet --input /scan/image.tar --scanners vuln \
     --severity HIGH,CRITICAL --ignore-unfixed --exit-code 3 || code=$?
   case $code in

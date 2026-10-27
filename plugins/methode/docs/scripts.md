@@ -222,12 +222,18 @@ pourquoi : [convention.md](convention.md) § « Brique images ».
 
 `scanner-images.sh` lit la version de Trivy sur la ligne `FROM aquasec/trivy:<v>@sha256:…` de
 `.github/trivy/Dockerfile`, passe chaque image en archive (`docker save`) au conteneur de Trivy
-(`--input`, sans socket Docker), garde la base de failles dans le volume `trivy-cache`.
-`--ignore-unfixed` : une faille sans correctif ne rougit pas.
+(`--input`, sans socket Docker), garde la base de failles dans le volume
+`trivy-cache-<dépôt>` : `<dépôt>`, le nom du dossier du checkout principal (parent de `git
+rev-parse --git-common-dir`), en minuscules, hors `[a-z0-9_.-]` remplacé par `-` — un volume
+par dépôt, partagé par ses worktrees (sérialisés par le verrou `--lourd`), pour que deux scans
+simultanés de dépôts différents ne se disputent pas le verrou de la base. Hors d'un dépôt git :
+le nom du dossier courant. Le supprimer (`docker volume rm trivy-cache-<dépôt>`, `docker volume
+ls` pour le nom) libère la place ; le prochain scan retélécharge la base. `--ignore-unfixed` : une
+faille sans correctif ne rougit pas.
 
 `cycles-images.sh` :
 
-- **Sans argument** (pas de Docker) : chaque FROM des Dockerfile suivis ou non suivis (ARG
+- **Sans argument** (pas de Docker) : chaque FROM des Dockerfile présents, suivis ou non suivis (ARG
   globaux substitués, étages nommés ignorés, `scratch` ignoré) et chaque `image:` des fichiers
   compose (`${VAR:-défaut}` : la valeur par défaut). Image officielle → produit et cycle d'après
   une table (`nginx` 1.31, `python` 3.12, `node` → `nodejs` 24, `postgres` → `postgresql` 18,
@@ -240,7 +246,8 @@ pourquoi : [convention.md](convention.md) § « Brique images ».
   étages nommés suivis) donne le produit ; sa version est lue dans l'image construite
   (`docker run --entrypoint nginx <image> -v`, `python --version`, `node --version`, `postgres
   --version`…) et comparée à la dernière publiée de son cycle : plus ancienne → `✘` (un
-  correctif publié manque).
+  correctif publié manque). Cycle de cette version absent de endoflife.date (branche trop
+  récente pour son index) : panne, code 2 — la dernière version n'est pas contrôlée.
 - Dans GitHub Actions (`GITHUB_ACTIONS=true`), `::error::` et `::warning::` remplacent `✘` et
   `⚠` (annotations du run). Les pannes vont sur la sortie d'erreur.
 - Dépend de `curl` et `python3` (lecture du JSON), et de `docker` pour les arguments.

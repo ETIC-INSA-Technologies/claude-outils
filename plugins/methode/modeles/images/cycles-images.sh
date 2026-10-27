@@ -20,11 +20,13 @@
 #    cycle : sinon un correctif est publié et absent de l'image — problème, même si l'image
 #    officielle n'a pas encore été republiée avec lui (en général sous deux jours) : la prod est
 #    exposée tant qu'il manque, et la CI le dit. Reconstruire avec `--pull` une fois l'image
-#    officielle à jour. Une version plus récente que l'index de endoflife.date est acceptée.
+#    officielle à jour. Une version plus récente que l'index de endoflife.date est acceptée ;
+#    un cycle de la version réelle absent de l'index (branche trop récente pour lui) est une
+#    panne : sans lui, la dernière version n'est pas contrôlée.
 #
 # Sortie : une ligne par image — `✔` maintenu, `⚠` avertissement, `✘` problème, `·` ignorée ;
 # dans GitHub Actions, `::error::` et `::warning::` à la place de `✘` et `⚠`. Les pannes (réseau,
-# API, image absente) vont sur la sortie d'erreur.
+# API, image absente, cycle de la version réelle inconnu) vont sur la sortie d'erreur.
 # Code de sortie : 0 rien à corriger (avertissements compris) ; 1 au moins un problème ; 2 rien
 # de tel, mais une vérification n'a pas abouti — une panne ne se lit pas comme un problème, ni
 # une image saine comme une image vérifiée.
@@ -263,13 +265,17 @@ lire_from() {
   done < "$1"
 }
 
-# Fichiers lus : Dockerfile et compose suivis ou non suivis (non ignorés), hors node_modules.
-# Mêmes motifs que le contrôle `dependabot-couverture` de scripts/verifier.sh (MOTIF_MANIFESTES).
+# Fichiers lus : Dockerfile et compose présents, suivis ou non suivis (non ignorés), hors
+# node_modules — un fichier suivi supprimé n'est plus à lire. Mêmes motifs que le contrôle
+# `dependabot-couverture` de scripts/verifier.sh (MOTIF_MANIFESTES), même filtre que son
+# `fichiers_depot`.
+motif_dockerfile='(^|/)(Dockerfile[^/]*|[^/]+\.[Dd]ockerfile)$'
+motif_compose='(^|/)(docker-)?compose[^/]*\.ya?ml$'
 fichiers=$(git ls-files --cached --others --exclude-standard |
-  grep -Ev '(^|/)node_modules/' | LC_ALL=C sort -u)
-mapfile -t dockerfiles < <(grep -E '(^|/)(Dockerfile[^/]*|[^/]+\.[Dd]ockerfile)$' <<< "$fichiers" |
-  grep -v '\.dockerignore$')
-mapfile -t composes < <(grep -E '(^|/)(docker-)?compose[^/]*\.ya?ml$' <<< "$fichiers")
+  grep -Ev '(^|/)node_modules/' | grep -E "$motif_dockerfile|$motif_compose" |
+  LC_ALL=C sort -u | while IFS= read -r f; do [[ -f "$f" ]] && printf '%s\n' "$f"; done)
+mapfile -t dockerfiles < <(grep -E "$motif_dockerfile" <<< "$fichiers" | grep -v '\.dockerignore$')
+mapfile -t composes < <(grep -E "$motif_compose" <<< "$fichiers")
 
 # Occurrences : chaque référence externe n'est jugée qu'une fois, avec la liste de ses lieux.
 declare -A lieux_de=()
@@ -342,8 +348,17 @@ for paire in "$@"; do
   # Le cycle de la version réelle, pas celui de l'étiquette (`nginx:mainline`) : sa fin de vie
   # n'est affichée que si elle pose problème (le cycle de l'étiquette est déjà jugé plus haut).
   code=0
-  juger "$image" "$image ($p $version)" "$p" "$(cycle_de "$version" "$chiffres")" \
-    > "$cache/verdict" || code=$?
+  cycle=$(cycle_de "$version" "$chiffres")
+  juger "$image" "$image ($p $version)" "$p" "$cycle" > "$cache/verdict" || code=$?
+  if ((code == 1)); then
+    # Pas de verdict : sans le cycle, la dernière version n'est pas contrôlée — une panne, pas une
+    # image ignorée (une panne de l'API est déjà signalée par juger ; reste le cycle ou le produit
+    # absent de endoflife.date, par exemple une branche nginx trop récente pour son index).
+    grep -q '^·' "$cache/verdict" &&
+      en_panne "$image : $p $version → cycle ${cycle:-?} absent de endoflife.date, dernière" \
+        "version non contrôlée"
+    continue
+  fi
   grep -v '^✔' "$cache/verdict"
   ((code == 0)) || continue
   plus_recente=$(printf '%s\n%s\n' "$version" "$derniere" | sort -V | tail -n 1)

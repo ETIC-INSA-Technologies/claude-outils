@@ -141,13 +141,18 @@ production.
          # base, et dernière version du cycle dans chaque image construite.
          - name: Cycles de vie des images
            if: ${{ !cancelled() }}
-           run: >-
-             bash .github/scripts/cycles-images.sh
-             ${{ steps.build-<service>.outcome == 'success'
-                 && '<contexte>/Dockerfile=<projet>-<service>:ci' || '' }}
+           # Une paire `<Dockerfile>=<image>` par image construite : une image absente serait une
+           # panne du script, pas un verdict.
+           run: |
+             paires=()
+             [[ "${{ steps.build-<service>.outcome }}" == success ]] &&
+               paires+=(<contexte>/Dockerfile=<projet>-<service>:ci)
+             bash .github/scripts/cycles-images.sh "${paires[@]}"
    ```
 
-   (une paire `<Dockerfile>=<image>` par image construite). Déclencheur du workflow :
+   (deux lignes `[[ … ]] && paires+=(…)` par image construite ; pas de `run: >-` coupé sur des
+   lignes plus indentées : en YAML plié, elles gardent leur saut de ligne et deviennent des
+   commandes à part). Déclencheur du workflow :
 
    ```yaml
      schedule:

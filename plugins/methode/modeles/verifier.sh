@@ -797,21 +797,26 @@ def compose(chemins):
             retrait_service = r if retrait_service is None else retrait_service
             cle, valeur = cle_valeur(texte)
             if r == retrait_service:
-                services.append({"nom": cle, "retrait": None, "build": None, "dans": False})
+                services.append({"nom": cle, "retrait": None, "build": None, "dans": False,
+                                 "enfant": None})
                 continue
             s = services[-1] if services else None
             if s is None or r < retrait_service:
                 continue
             s["retrait"] = s["retrait"] or r
             if r == s["retrait"]:
-                s["dans"] = cle == "build"
+                s["dans"], s["enfant"] = cle == "build", None
                 if s["dans"]:
                     s["build"] = {"forme": valeur}
                     if valeur.startswith("{"):
                         for c, v in re.findall(r"([\w.-]+)\s*:\s*([^,}]+)", valeur):
                             s["build"][c] = scalaire(v)
-            elif s["dans"] and cle in ("pull", "no_cache"):
-                s["build"][cle] = scalaire(valeur)
+            elif s["dans"]:
+                # Clés directes de build: seulement (retrait de son premier enfant), pas un
+                # `no_cache` dans `args:` ou `labels:`.
+                s["enfant"] = s["enfant"] or r
+                if r == s["enfant"] and cle in ("pull", "no_cache"):
+                    s["build"][cle] = scalaire(valeur)
         for s in services:
             build = s["build"]
             if build is None:
