@@ -59,6 +59,11 @@ Le skill lit la stack et la CI du dépôt, puis prépare :
 Il demande le prénom de la personne qui valide les fusions, lance `verifier.sh` deux fois (la
 seconde doit tout montrer « inchangé »), puis rend compte. **Il ne commite rien.**
 
+Si le dépôt a un Dockerfile, il propose aussi la **brique images** : scan Trivy des images dans
+la CI, contrôle des cycles de vie des images de base (ce que Trivy ne voit pas, comme nginx),
+passage planifié un matin sur trois, et réglage du compose pour que la production soit construite
+comme la CI ([convention](plugins/methode/docs/convention.md) § « Brique images »).
+
 ### 3. Relire et commiter
 
 - Relire le diff, en particulier les étapes de `scripts/verifier.sh` : chacune doit correspondre
@@ -158,7 +163,8 @@ plugins/methode/
   agents/        implementeur.md, auditeur.md
   skills/        initialiser-methode, simplify-review, dependabot,
                  installer-navigateur (+ fichiers/), reprendre-sessions (+ script)
-  modeles/       verifier.sh, preparer-worktree.sh, CLAUDE-methode.md, settings.json
+  modeles/       verifier.sh, preparer-worktree.sh, CLAUDE-methode.md, settings.json,
+                 images/ (scanner-images.sh, cycles-images.sh, trivy.Dockerfile)
   docs/          convention.md, scripts.md
 ```
 

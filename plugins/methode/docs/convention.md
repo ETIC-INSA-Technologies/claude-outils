@@ -89,3 +89,73 @@ projet. S'il demande de tenir des documents à jour « dans le même commit », 
   connecté à un service) : dans son `.claude/skills/` et `.claude/agents/`, versionnés.
 - Les scripts métier (tests de migration, démo) que `verifier.sh` appelle.
 - `.claude/settings.local.json` (non versionné) : chemins propres au poste.
+
+## Brique images (dépôt qui a un ou plusieurs Dockerfile)
+
+Objectif : **une CI verte sur le dernier push dit que les images ne portent aucune faille connue
+corrigée**. Les audits de dépendances (`npm audit`, `pip-audit`) ne voient que les lockfiles ;
+ce que l'image de base apporte (paquets Debian ou Alpine, nginx, Python, Node) leur échappe.
+`/methode:initialiser-methode` installe la brique (gabarits : `modeles/images/`) :
+
+| Fichier du dépôt | Rôle |
+|---|---|
+| `.github/scripts/scanner-images.sh` | scan Trivy des images construites : failles HIGH/CRITICAL qui ont un correctif ; codes 0, 1 faille, 2 panne |
+| `.github/trivy/Dockerfile` | la version de Trivy, épinglée **par digest** sur une ligne FROM que Dependabot met à jour |
+| `.github/scripts/cycles-images.sh` | cycles de vie des images de base (endoflife.date) et, dans une image construite, dernière version publiée du cycle ; codes 0, 1 problème, 2 panne |
+
+- **Trivy en conteneur, par digest**, l'image passée en archive (`docker save`, `--input`) :
+  pas de socket Docker dans le conteneur. En mars 2026, des étiquettes de l'image Trivy ont été
+  remplacées par un voleur d'identifiants ; une image référencée par digest n'était pas touchée.
+  **Jamais `aquasecurity/trivy-action`**, qui télécharge Trivy par étiquette.
+- **L'angle mort de Trivy** : il ne juge que les paquets que la distribution rattache à sa base.
+  nginx des images officielles `nginx:*-alpine` vient de nginx.org : `nginx:1.27-alpine` (1.27.5,
+  branche morte, vulnérable) ne remonte que des failles de bibliothèques, aucune de nginx.
+  `cycles-images.sh` juge le logiciel lui-même : cycle en fin de vie → échec, fin de vie sous
+  90 jours → avertissement, version de l'image construite plus ancienne que la dernière publiée
+  de son cycle → échec (un correctif existe et manque).
+- **Étage système** dans chaque Dockerfile (étage final) : `apt-get upgrade` ou `apk upgrade`,
+  dans un étage nommé `systeme` dont hérite l'étage final. Les correctifs de la distribution
+  publiés depuis la dernière reconstruction de l'image de base entrent dans l'image ; sans eux,
+  le scan reste rouge tant que l'amont n'a pas republié. Étage à part pour qu'un build local le
+  rejoue seul (`docker build --pull --no-cache-filter systeme`).
+- **CI** : dans le job qui construit les images, un scan Trivy par image puis le contrôle des
+  cycles ; ce job et les audits tournent aussi **un matin sur trois** (`schedule`), pour qu'une
+  faille ou une fin de vie publiée entre deux commits se voie sous trois jours. Le runner n'a
+  aucun cache : il construit sur les images de base du jour.
+- **`verifier.sh`** : le contrôle des cycles (réseau, quelques secondes) joué à chaque exécution,
+  comme les audits ; scan et version réelle dans l'étape Docker qui construit les images.
+
+## Déploiement : la prod suit la CI
+
+La CI construit sans cache, sur les images de base du jour. Le serveur qui reconstruit le compose
+(Dokploy : `docker compose up --build` à chaque déploiement) garde, lui, son cache : l'étiquette
+`nginx:1.31-alpine` y désigne l'image tirée la première fois, et la couche `apk upgrade` est
+reprise telle quelle tant que la ligne du Dockerfile ne change pas. La CI juge alors une image
+que la prod n'a pas : verte, elle ne dit rien de ce qui tourne.
+
+Chaque service **construit** du `docker-compose.yml` déclare donc :
+
+```yaml
+services:
+  front:
+    build:
+      context: ./front
+      pull: true       # image de base du jour, comme le runner de la CI
+      no_cache: true   # étage système rejoué : correctifs Debian/Alpine du jour
+```
+
+- **Coût** : chaque déploiement reconstruit toutes les couches (installation des dépendances,
+  build du front) — quelques minutes de plus, et du téléchargement. C'est le prix d'une image
+  identique à celle que la CI a jugée.
+- **Limite** : la prod n'a que l'image de son dernier déploiement. Un correctif publié depuis
+  entre dans la CI planifiée (qui reste verte), pas dans la prod tant qu'on ne redéploie pas :
+  redéployer sans commit (« Redeploy » dans Dokploy) après un passage planifié rouge puis
+  corrigé, et à un intervalle régulier choisi par le responsable. Pas de déploiement déclenché
+  par la CI.
+- **Vérification sur le serveur**, depuis le clone du dépôt que le déploiement utilise, sur les
+  images en service (`docker ps` pour leurs noms) :
+  - `docker image inspect --format '{{.Created}}' <image>` : date de construction ;
+  - `bash .github/scripts/cycles-images.sh <Dockerfile>=<image>` : cycle et dernière version,
+    même verdict que la CI ;
+  - `bash .github/scripts/scanner-images.sh <image>` : le scan Trivy de la CI, sur l'image
+    réellement en service.

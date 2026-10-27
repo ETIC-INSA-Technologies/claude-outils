@@ -23,8 +23,13 @@ Rien n'est commité ni poussé par ce skill : il prépare les fichiers, les vér
 - La stack et la CI : `.github/workflows/*.yml` (ou autre CI), `package.json`, `pyproject.toml`,
   `Makefile`, lockfiles ; où sont installées les dépendances (`.venv`, `node_modules` à la racine
   ou dans des sous-dossiers) — elles doivent être ignorées par git.
+- Les images : `git ls-files | grep -E '(^|/)([^/]*\.)?Dockerfile(\.[^/]*)?$'`, les fichiers
+  compose, `.github/dependabot.yml`, `.github/scripts/scanner-images.sh`,
+  `.github/scripts/cycles-images.sh`, `.github/trivy/Dockerfile`. Au moins un Dockerfile :
+  étape 2 quater.
 
-`$ARGUMENTS` = `mise-a-jour` : ne faire que les étapes 2 bis et 2 ter, puis 5.
+`$ARGUMENTS` = `mise-a-jour` : ne faire que les étapes 2 bis, 2 ter et 2 quater (pour cette
+dernière : les scripts de la brique seulement, si le dépôt l'a déjà), puis 5.
 
 ## 1. `scripts/preparer-worktree.sh`
 
@@ -57,8 +62,9 @@ Copier le gabarit, puis remplir le bloc PROJET **à partir de la CI** (c'est ell
   `pip_audit`, ou la commande de la CI). Un audit ne devient jamais une étape : un avis publié
   bloquerait toutes les vérifications du jour.
 
-Ne pas reprendre ce qui exige des secrets (images, déploiement) : le noter en tête du script
-(« Non couverts »).
+Ne pas reprendre ce qui exige des secrets (déploiement, images poussées vers un registre) : le
+noter en tête du script (« Non couverts »). La construction et le scan des images, qui n'en
+demandent pas, relèvent de l'étape 2 quater.
 
 ## 2 bis. Mise à jour du moteur (dépôt déjà initialisé)
 
@@ -78,6 +84,117 @@ Copier tel quel `${CLAUDE_PLUGIN_ROOT}/skills/reprendre-sessions/reprendre-sessi
 bloc PROJET), `chmod +x`. Il rend `/methode:reprendre-sessions` lançable depuis un terminal,
 sans session ouverte. En mise à jour, s'il existe déjà : montrer le diff avec la version du
 plugin, signaler une adaptation locale avant de l'écraser, puis le remplacer en entier.
+
+## 2 quater. Brique images (au moins un Dockerfile)
+
+Le pourquoi : `docs/convention.md` § « Brique images » et § « Déploiement : la prod suit la
+CI ». Gabarits : `${CLAUDE_PLUGIN_ROOT}/modeles/images/`. Ce qui touche la CI, les Dockerfile ou
+le compose se montre et se valide avec l'utilisateur avant d'écrire : c'est ce qui part en
+production.
+
+1. **Scripts** : copier tels quels `scanner-images.sh` et `cycles-images.sh` dans
+   `.github/scripts/` (`chmod +x`), `trivy.Dockerfile` en `.github/trivy/Dockerfile`. En mise à
+   jour : comme 2 ter (diff, adaptation locale signalée, remplacement) pour les deux scripts ;
+   `.github/trivy/Dockerfile` garde sa ligne FROM si elle est plus récente (Dependabot la monte).
+   Version de Trivy : la dernière publiée **depuis plus de deux semaines** (`gh release list -R
+   aquasecurity/trivy`), digest lu par `docker buildx imagetools inspect aquasec/trivy:<v>`
+   (ligne `Digest:` de l'index) ; ligne `FROM aquasec/trivy:<v>@sha256:<digest>`. Jamais
+   `aquasecurity/trivy-action`.
+2. **Étage système** dans chaque Dockerfile, sur l'image de base de l'étage final (les étages de
+   build ne partent pas en production), l'étage final en hérite :
+
+   ```dockerfile
+   # Correctifs de la distribution publiés depuis la dernière reconstruction de l'image de base :
+   # sans eux, le scan Trivy reste rouge tant que l'amont n'a pas republié. Étage à part, pour
+   # qu'un build local le rejoue seul (`docker build --pull --no-cache-filter systeme`).
+   FROM nginx:1.31-alpine AS systeme
+   RUN apk upgrade --no-cache
+
+   FROM systeme AS runtime
+   ```
+
+   Debian ou Ubuntu : `RUN apt-get update && apt-get upgrade --yes --no-install-recommends &&
+   rm -rf /var/lib/apt/lists/*`. Ce que l'étage final faisait déjà avant (utilisateur, `RUN` de
+   nettoyage) reste dans l'étage final.
+3. **CI**, dans le job qui construit les images (le créer s'il n'existe pas : `runs-on:
+   ubuntu-latest`, `timeout-minutes: 15`, un `docker build` par Dockerfile sur le contexte du
+   compose) :
+
+   ```yaml
+         - name: docker build — <service>
+           id: build-<service>
+           if: ${{ !cancelled() }}
+           run: docker build --file <contexte>/Dockerfile --tag <projet>-<service>:ci <contexte>
+
+         # Les audits de dépendances ne voient que les lockfiles, pas ce que l'image de base
+         # apporte. Règles et version de Trivy : `.github/scripts/scanner-images.sh`.
+         - name: Scan Trivy — <service>
+           if: ${{ !cancelled() && steps.build-<service>.outcome == 'success' }}
+           run: bash .github/scripts/scanner-images.sh <projet>-<service>:ci
+
+         # Ce que Trivy ne juge pas (nginx des images officielles) : cycles de vie des images de
+         # base, et dernière version du cycle dans chaque image construite.
+         - name: Cycles de vie des images
+           if: ${{ !cancelled() }}
+           run: >-
+             bash .github/scripts/cycles-images.sh
+             ${{ steps.build-<service>.outcome == 'success'
+                 && '<contexte>/Dockerfile=<projet>-<service>:ci' || '' }}
+   ```
+
+   (une paire `<Dockerfile>=<image>` par image construite). Déclencheur du workflow :
+
+   ```yaml
+     schedule:
+       # Un matin sur trois : une faille ou une fin de vie publiée entre deux commits se voit
+       # sous trois jours, pas au prochain push. Le runner n'a aucun cache : images de base du jour.
+       - cron: "23 4 */3 * *"
+   ```
+
+   Au passage planifié ne tournent que le job des images et celui des audits de dépendances :
+   `if: github.event_name != 'schedule'` sur les autres (tests, lint, build du front).
+4. **Dependabot** (`.github/dependabot.yml`, à créer s'il manque) : une entrée `docker` dont les
+   `directories` listent le dossier de chaque Dockerfile **et** `/.github/trivy`, `interval:
+   monthly` ou plus court, préfixe de commit `deps(docker)`.
+5. **`verifier.sh`, bloc PROJET**, cible des images (`images`) :
+   - un contrôle à chaque exécution (sans `--quotidien`, comme les audits) ; la fonction va dans
+     le bloc PROJET, avant `controles_projet` :
+
+     ```bash
+     # cycles_images : fin de vie des images de base (endoflife.date), sans Docker. Problème ou
+     # avertissement du script → constats ; code 2 (réseau, API) → contrôle impossible.
+     cycles_images() {
+       local sortie code=0
+       sortie=$(bash .github/scripts/cycles-images.sh) || code=$?
+       ((code == 2)) && return 1
+       sed -nE 's/^(✘|⚠) //p' <<< "$sortie"
+     }
+     ```
+
+     et dans `controles_projet` :
+
+     ```bash
+     if veut images; then
+       controle --conseil "Monter l'image (ligne FROM ou image:) sur un cycle maintenu" \
+         images-cycles "images : cycles de vie des images de base" cycles_images \
+         -- <chaque Dockerfile> <chaque compose>
+     fi
+     ```
+   - l'étape Docker (`--lourd --si 'docker info' 'Docker indisponible'`) qui construit chaque
+     image comme le serveur de production, sans cache de base ni d'étage système (`docker build
+     --pull --no-cache-filter systeme …`), puis lance `scanner-images.sh <images>` et
+     `cycles-images.sh <Dockerfile>=<image>…` ; un script de test des images existant
+     (`scripts/tester-images.sh`…) les reçoit plutôt qu'une nouvelle étape. Ses `<lus>` : les
+     contextes Docker, `.github/scripts/scanner-images.sh`, `.github/scripts/cycles-images.sh`,
+     `.github/trivy`. Cette étape est en cache par contenu : une faille publiée depuis son dernier
+     succès ne la relance pas (`--force`, ou la CI planifiée).
+6. **Compose du déploiement** : `pull: true` et `no_cache: true` sous `build:` de chaque service
+   construit (`docs/convention.md` § « Déploiement ») ; le dire à l'utilisateur, avec le coût
+   (déploiement plus long), avant de l'écrire.
+
+Contrôle : `bash .github/scripts/cycles-images.sh` (sans Docker) puis l'étape Docker de
+`verifier.sh` ; montrer leurs verdicts dans le compte rendu. Un problème trouvé (cycle en fin de
+vie, version en retard) se signale, il ne se corrige pas dans ce skill.
 
 ## 3. `CLAUDE.md`
 
