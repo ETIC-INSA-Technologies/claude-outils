@@ -47,8 +47,10 @@ Copier le gabarit, puis remplir le bloc PROJET **à partir de la CI** (c'est ell
   la liste **complète** de ce qu'elle lit (un chemin oublié = un cache faux) ; `--lourd` pour les
   suites de tests et les builds ; `--si` pour ce qui dépend d'un service local (Docker) ;
   `--ecrit <chemin>` pour un générateur dont la sortie est commitée (une mise à jour du moteur
-  depuis l'ancien `--ecrit` sans argument : y ajouter le chemin généré). Retirer le `exit 2` du
-  gabarit.
+  depuis l'ancien `--ecrit` sans argument : y ajouter le chemin généré). Des tests qui lisent
+  les sources d'une autre cible : marqués et joués dans une étape à part, avec test de garde
+  (`docs/scripts.md` § Bloc PROJET), pour qu'une modification de l'autre cible ne relance pas
+  toute la suite. Retirer le `exit 2` du gabarit.
 - `controles_projet` : par environnement npm, `npm_retard` (sans réseau) ; et, pour chaque audit
   de dépendances de la CI, un `controle --quotidien` qui en reprend le niveau (`npm_audit`,
   `pip_audit`, ou la commande de la CI). Un audit ne devient jamais une étape : un avis publié

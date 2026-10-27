@@ -73,6 +73,24 @@ etapes_projet() {
 | `--ecrit <chemin>` | générateur dont la sortie (`<chemin>`, aussi parmi les `<lus>`) est commitée : si elle change, l'état laissé est mis en cache et `⚠ … à commiter` ; un autre fichier lu, modifié pendant l'étape, empêche la mise en cache |
 | `--couverte-par <id> <commande>` | sous-ensemble d'une autre étape : un succès de celle-ci vaut succès |
 
+**Des tests qui lisent les sources d'une autre cible** (un test backend qui vérifie le contrat
+du front, ses libellés…) : les marquer (marqueur pytest, tag) et en faire une **étape à part**
+dont les `<lus>` comprennent ces sources, plutôt que d'ajouter ces sources aux `<lus>` de toute
+la suite — sinon chaque modification du front relance toute la suite backend. L'étape des autres
+tests exclut le marqueur ; l'étape marquée borne sa collecte aux fichiers qui le portent (une
+collecte complète pour garder quelques tests coûte plus que ces tests), et un test de garde
+échoue si un test lit ces sources sans le marqueur, faute de quoi le cache mentirait :
+
+```bash
+etape --lourd backend-tests "backend : pytest" '[0-9]+ (passed|failed)' \
+  ".venv/bin/python -m pytest -m 'not croise'" -- src tests pyproject.toml @venv
+etape backend-croises "backend : tests croisés" '[0-9]+ (passed|failed)' \
+  ".venv/bin/python -m pytest -m croise \$(grep -l 'mark\.croise' tests/test_*.py)" \
+  -- src tests pyproject.toml front/src @venv
+```
+
+La CI garde sa commande unique : le découpage ne sert qu'au cache local.
+
 ### Contrôles
 
 `controle [options] <id> <libellé> <commande> -- <lus…>` : ce qui ne fait pas échouer la CI
