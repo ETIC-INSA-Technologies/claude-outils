@@ -111,6 +111,7 @@ retenté. `--force` l'ignore aussi.
 | `npm_retard <dossier>` | les paquets installés dans une autre version que celle du lockfile, dépendances directes d'abord |
 | `npm_audit <dossier> [niveau]` | `npm audit --package-lock-only`, un paquet par ligne, au niveau donné (défaut `high`) et au-dessus |
 | `pip_audit <python>` | `pip-audit --strict` de l'environnement figé (`pip freeze --exclude-editable`) ; pip-audit doit y être installé |
+| `cycles_images` | les `✘` et `⚠` de `.github/scripts/cycles-images.sh` sans argument (brique images) ; code 2 du script → contrôle impossible |
 
 Le contrôle d'un audit reprend le niveau et les options du job de CI : le `⚠` annonce ce qui la
 rendra rouge.
@@ -148,7 +149,8 @@ Pourquoi `pull` et `no_cache`, leur coût et leur limite : [convention.md](conve
 y reconstruit aussi tout.
 
 Un dépôt qui n'en veut pas un (compose de développement seulement, rien de déployé) l'écarte
-dans le bloc PROJET, raison en commentaire :
+dans le bloc PROJET, raison en commentaire. `CONTROLES_EXCLUS` est lu par `controle` lui-même :
+il écarte aussi bien un contrôle du projet, par son identifiant.
 
 ```bash
 CONTROLES_EXCLUS=(

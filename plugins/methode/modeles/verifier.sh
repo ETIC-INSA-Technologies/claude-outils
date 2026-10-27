@@ -39,7 +39,7 @@
 #   deploiement-sans-cache  chaque service `build:` de (docker-)compose.y(a)ml a `pull: true`
 #                           et `no_cache: true` : la prod reconstruite ne réutilise ni image de
 #                           base ni couche `apk/apt upgrade` en cache
-# Le bloc PROJET peut en écarter (CONTROLES_EXCLUS), avec sa raison en commentaire.
+# Le bloc PROJET peut en écarter, comme tout contrôle (CONTROLES_EXCLUS), raison en commentaire.
 #
 # Dernière ligne et code de sortie :
 #   ✔ Tout est vert : …    0
@@ -73,7 +73,8 @@ declare -A MARQUEURS=(
   # [@node]="npm_versions front"
 )
 
-# Contrôles du moteur à ne pas jouer (voir l'en-tête), chacun avec sa raison. Facultatif.
+# Contrôles à ne pas jouer (identifiants, ceux du moteur compris : voir l'en-tête), chacun avec
+# sa raison. Facultatif.
 # CONTROLES_EXCLUS=(
 #   deploiement-sans-cache   # compose de développement seulement, rien n'est déployé
 # )
@@ -106,7 +107,7 @@ corriger_projet() {
 #                exécution, et un échec est signalé.
 #   --conseil <texte>  affiché sous les constats (la commande qui y remédie)
 # Aides du moteur (voir « Aides ») : npm_versions <dossier>, npm_retard <dossier>,
-# npm_audit <dossier> [niveau], pip_audit <python>.
+# npm_audit <dossier> [niveau], pip_audit <python>, cycles_images (brique images).
 controles_projet() {
   :
   # Exemples :
@@ -309,6 +310,16 @@ for paquet in paquets:
         ident, correctif = avis["id"], ", ".join(avis.get("fix_versions", [])) or "aucun"
         print(f"{nom} {version} : {ident} (corrigé en {correctif})")
 ' <<< "${rapport:-}"
+}
+
+# cycles_images : `.github/scripts/cycles-images.sh` sans argument (brique images, sans Docker,
+# réseau) ; ses lignes ✘ et ⚠ sont les constats, son code 2 (réseau, API) rend le contrôle
+# impossible. Hors GitHub Actions, où il écrirait des annotations à la place.
+cycles_images() {
+  local sortie code=0
+  sortie=$(GITHUB_ACTIONS= bash .github/scripts/cycles-images.sh) || code=$?
+  ((code == 2)) && return 1
+  sed -nE 's/^(✘|⚠) //p' <<< "$sortie"
 }
 
 # État des dépendances installées : évalué à la première étape ou au premier contrôle qui cite
@@ -567,21 +578,19 @@ MOTIF_MANIFESTES='(^|/)(package-lock\.json|npm-shrinkwrap\.json|yarn\.lock|pnpm-
 MOTIF_MANIFESTES+='|uv\.lock|requirements[^/]*\.txt|pyproject\.toml|poetry\.lock|Pipfile\.lock'
 MOTIF_MANIFESTES+='|Dockerfile[^/]*|[^/]+\.[Dd]ockerfile|(docker-)?compose[^/]*\.ya?ml)$'
 MOTIF_MANIFESTES+='|^\.github/workflows/[^/]+\.ya?ml$|^\.github/actions/.+/action\.ya?ml$'
+# Compose de la racine seulement : celui que le serveur déploie (la couverture Dependabot, elle,
+# lit tous les compose qui ont un `image:`).
 MOTIF_COMPOSE='^(docker-)?compose\.ya?ml$'
 
-# dependabot_couverture | dependabot_echeances | compose_sans_cache : un constat par ligne.
+# dependabot_couverture | dependabot_echeances | compose_sans_cache : un constat par ligne. Ils
+# lisent les listes `config`, `manifestes`, `composes` de controles_moteur, qui les déclare.
 dependabot_couverture() {
-  local -a manifestes
-  mapfile -t manifestes < <(fichiers_depot "$MOTIF_MANIFESTES")
-  python3 -I -c "$PY_DEPLOIEMENT" couverture "$(fichiers_depot "$MOTIF_DEPENDABOT" | head -1)" \
-    "${manifestes[@]}"
+  python3 -I -c "$PY_DEPLOIEMENT" couverture "${config[0]-}" "${manifestes[@]}"
 }
 dependabot_echeances() {
-  python3 -I -c "$PY_DEPLOIEMENT" echeances "$(fichiers_depot "$MOTIF_DEPENDABOT" | head -1)"
+  python3 -I -c "$PY_DEPLOIEMENT" echeances "${config[0]}"
 }
 compose_sans_cache() {
-  local -a composes
-  mapfile -t composes < <(fichiers_depot "$MOTIF_COMPOSE")
   python3 -I -c "$PY_DEPLOIEMENT" compose "${composes[@]}"
 }
 
@@ -821,31 +830,29 @@ else:
     compose(fichiers)
 PY
 
-# Déclarés pour une vérification complète, si le dépôt a les fichiers lus et que le bloc PROJET
-# ne les écarte pas.
+# Déclarés pour une vérification complète, si le dépôt a les fichiers lus (CONTROLES_EXCLUS les
+# écarte dans `controle`, comme tout contrôle).
 controles_moteur() {
   veut tout || return 0
-  local exclus=" ${CONTROLES_EXCLUS[*]-} "
+  local tous
   local -a config manifestes composes
-  mapfile -t config < <(fichiers_depot "$MOTIF_DEPENDABOT" | head -1)
-  mapfile -t manifestes < <(fichiers_depot "$MOTIF_MANIFESTES")
-  mapfile -t composes < <(fichiers_depot "$MOTIF_COMPOSE")
-  if [[ "$exclus" != *" dependabot-couverture "* ]] && ((${#config[@]} + ${#manifestes[@]}));
-  then
+  tous=$(fichiers_depot .)
+  mapfile -t config < <(grep -E "$MOTIF_DEPENDABOT" <<< "$tous" | head -1)
+  mapfile -t manifestes < <(grep -E "$MOTIF_MANIFESTES" <<< "$tous")
+  mapfile -t composes < <(grep -E "$MOTIF_COMPOSE" <<< "$tous")
+  if ((${#config[@]} + ${#manifestes[@]})); then
     controle --conseil "Ajouter l'entrée à .github/dependabot.yml (ou le répertoire aux \
 directories d'une entrée du même écosystème)." \
       dependabot-couverture "dependabot : manifestes non surveillés" dependabot_couverture \
       -- "${config[@]}" "${manifestes[@]}"
   fi
-  if [[ "$exclus" != *" dependabot-echeances "* ]] && ((${#config[@]})) &&
-    grep -q 'dependency-name' "${config[@]}"; then
+  if ((${#config[@]})) && grep -q 'dependency-name' "${config[@]}"; then
     controle --conseil "Lever l'ignore, ou le reporter avec une nouvelle échéance, dans un \
 commit relu (/methode:dependabot)." \
       dependabot-echeances "dependabot : échéances des ignores" dependabot_echeances \
       -- "${config[@]}"
   fi
-  if [[ "$exclus" != *" deploiement-sans-cache "* ]] && ((${#composes[@]})) &&
-    grep -qE '^[[:space:]]+build[[:space:]]*:' "${composes[@]}"; then
+  if ((${#composes[@]})) && grep -qE '^[[:space:]]+build[[:space:]]*:' "${composes[@]}"; then
     controle --conseil "Dans le bloc build de chaque service : pull: true et no_cache: true." \
       deploiement-sans-cache "déploiement : image construite sur cache" compose_sans_cache \
       -- "${composes[@]}"

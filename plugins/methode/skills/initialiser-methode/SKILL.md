@@ -23,7 +23,7 @@ Rien n'est commité ni poussé par ce skill : il prépare les fichiers, les vér
 - La stack et la CI : `.github/workflows/*.yml` (ou autre CI), `package.json`, `pyproject.toml`,
   `Makefile`, lockfiles ; où sont installées les dépendances (`.venv`, `node_modules` à la racine
   ou dans des sous-dossiers) — elles doivent être ignorées par git.
-- Les images : `git ls-files | grep -E '(^|/)([^/]*\.)?Dockerfile(\.[^/]*)?$'`, les fichiers
+- Les images : `git ls-files | grep -E '(^|/)(Dockerfile[^/]*|[^/]+\.[Dd]ockerfile)$'`, les fichiers
   compose, `.github/dependabot.yml`, `.github/scripts/scanner-images.sh`,
   `.github/scripts/cycles-images.sh`, `.github/trivy/Dockerfile`. Au moins un Dockerfile :
   étape 2 quater.
@@ -164,21 +164,8 @@ production.
    contrôle `dependabot-couverture` du moteur de `verifier.sh`.
 5. **`verifier.sh`, bloc PROJET**, cible des images (`images`) :
    - un contrôle à chaque exécution (sans `--quotidien` : une fin de vie publiée depuis la veille
-     est vue, une panne réseau signalée) ; la fonction va dans
-     le bloc PROJET, avant `controles_projet` :
-
-     ```bash
-     # cycles_images : fin de vie des images de base (endoflife.date), sans Docker. Problème ou
-     # avertissement du script → constats ; code 2 (réseau, API) → contrôle impossible.
-     cycles_images() {
-       local sortie code=0
-       sortie=$(bash .github/scripts/cycles-images.sh) || code=$?
-       ((code == 2)) && return 1
-       sed -nE 's/^(✘|⚠) //p' <<< "$sortie"
-     }
-     ```
-
-     et dans `controles_projet` :
+     est vue, une panne réseau signalée), par l'aide `cycles_images` du moteur, dans
+     `controles_projet` :
 
      ```bash
      if veut images; then

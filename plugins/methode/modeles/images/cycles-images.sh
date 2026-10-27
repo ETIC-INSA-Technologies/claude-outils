@@ -100,15 +100,17 @@ ubuntu_codes=" focal jammy noble oracular plucky questing resolute "
 
 # cycles <produit> : écrit "$cache/<produit>" (une ligne par cycle : nom|fin de vie 0/1|date de
 # fin|dernière version|date de la dernière version|nom de code), un seul appel par produit.
-# Code 1 : panne ; 3 : produit inconnu de l'API.
+# Code 1 : panne (retenue : le produit n'est pas redemandé) ; 3 : produit inconnu de l'API.
 cycles() {
   local fichier="$cache/$1" http
   [[ -f "$fichier" ]] && return 0
   [[ -f "$fichier.inconnu" ]] && return 3
+  [[ -f "$fichier.panne" ]] && return 1
   http=$(curl --silent --show-error --location --max-time 20 --retry 2 \
-    --output "$fichier.json" --write-out '%{http_code}' "$api/$1/") || return 1
+    --output "$fichier.json" --write-out '%{http_code}' "$api/$1/") ||
+    { touch "$fichier.panne"; return 1; }
   [[ "$http" == 404 ]] && { touch "$fichier.inconnu"; return 3; }
-  [[ "$http" == 200 ]] || { echo "HTTP $http" >&2; return 1; }
+  [[ "$http" == 200 ]] || { echo "HTTP $http" >&2; touch "$fichier.panne"; return 1; }
   python3 -I -c '
 import json, sys
 
@@ -260,11 +262,13 @@ lire_from() {
   done < "$1"
 }
 
-# Fichiers lus : Dockerfile et compose suivis ou non suivis (non ignorés).
-mapfile -t dockerfiles < <(git ls-files --cached --others --exclude-standard |
-  grep -E '(^|/)([^/]*\.)?Dockerfile(\.[^/]*)?$' | sort -u)
-mapfile -t composes < <(git ls-files --cached --others --exclude-standard |
-  grep -E '(^|/)(docker-)?compose(\.[^/]*)?\.ya?ml$' | sort -u)
+# Fichiers lus : Dockerfile et compose suivis ou non suivis (non ignorés), hors node_modules.
+# Mêmes motifs que le contrôle `dependabot-couverture` de scripts/verifier.sh (MOTIF_MANIFESTES).
+fichiers=$(git ls-files --cached --others --exclude-standard |
+  grep -Ev '(^|/)node_modules/' | LC_ALL=C sort -u)
+mapfile -t dockerfiles < <(grep -E '(^|/)(Dockerfile[^/]*|[^/]+\.[Dd]ockerfile)$' <<< "$fichiers" |
+  grep -v '\.dockerignore$')
+mapfile -t composes < <(grep -E '(^|/)(docker-)?compose[^/]*\.ya?ml$' <<< "$fichiers")
 
 # Occurrences : chaque référence externe n'est jugée qu'une fois, avec la liste de ses lieux.
 declare -A lieux_de=()
