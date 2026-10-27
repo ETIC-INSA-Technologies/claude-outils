@@ -528,6 +528,8 @@ constats_controles() {
 }
 
 # --- Exécution ------------------------------------------------------------------------------
+# Un bloc PROJET d'avant les contrôles : aucun contrôle.
+declare -F controles_projet > /dev/null || controles_projet() { :; }
 ((corriger)) && corriger_projet
 controles_projet
 etapes_projet
