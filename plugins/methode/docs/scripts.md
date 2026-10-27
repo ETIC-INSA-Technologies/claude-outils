@@ -161,8 +161,10 @@ CONTROLES_EXCLUS=(
 
 ### Ce qu'il ne fait pas
 
-Rien qui demande des secrets (images, déploiement) : la CI reste l'arbitre. Le réseau, seulement
-en contrôle `--quotidien`, jamais en étape. Pas d'installation de dépendances (sauf, par
+Rien qui demande des secrets (déploiement, registre d'images) : la CI reste l'arbitre. Le réseau,
+seulement en contrôle (`--quotidien`, ou à chaque exécution pour un audit ou les cycles de vie
+des images, qui doivent refléter la CI), jamais en étape — sauf les images de base et la base de
+failles que tire une étape Docker. Pas d'installation de dépendances (sauf, par
 `preparer-worktree.sh`, la copie propre au worktree d'une déclaration modifiée).
 
 ## `preparer-worktree.sh`
@@ -205,3 +207,43 @@ dit de les reprendre à la main.
 
 La skill lance la version du plugin ; `scripts/reprendre-sessions.sh`, copie sans bloc PROJET,
 sert après un redémarrage, depuis un terminal, avant d'avoir rouvert une session.
+
+## Brique images : `scanner-images.sh`, `cycles-images.sh`
+
+Gabarits dans `modeles/images/`, copiés tels quels (sans bloc PROJET) dans `.github/scripts/`
+des dépôts qui ont un Dockerfile, avec `trivy.Dockerfile` en `.github/trivy/Dockerfile`. Lancés
+depuis la racine du dépôt, par la CI, par l'étape Docker et un contrôle de `verifier.sh`. Le
+pourquoi : [convention.md](convention.md) § « Brique images ».
+
+| Script | Arguments | Codes |
+|---|---|---|
+| `scanner-images.sh` | `<image>…` (images locales) | `0` sain ; `1` faille HIGH/CRITICAL corrigible ; `2` scan non abouti |
+| `cycles-images.sh` | `[<Dockerfile>=<image>…]` | `0` rien à corriger (avertissements compris) ; `1` problème ; `2` vérification non aboutie, sans problème trouvé |
+
+`scanner-images.sh` lit la version de Trivy sur la ligne `FROM aquasec/trivy:<v>@sha256:…` de
+`.github/trivy/Dockerfile`, passe chaque image en archive (`docker save`) au conteneur de Trivy
+(`--input`, sans socket Docker), garde la base de failles dans le volume `trivy-cache`.
+`--ignore-unfixed` : une faille sans correctif ne rougit pas.
+
+`cycles-images.sh` :
+
+- **Sans argument** (pas de Docker) : chaque FROM des Dockerfile suivis ou non suivis (ARG
+  globaux substitués, étages nommés ignorés, `scratch` ignoré) et chaque `image:` des fichiers
+  compose (`${VAR:-défaut}` : la valeur par défaut). Image officielle → produit et cycle d'après
+  une table (`nginx` 1.31, `python` 3.12, `node` → `nodejs` 24, `postgres` → `postgresql` 18,
+  `alpine`, `debian`, `ubuntu`, `redis`, `golang`…), distribution d'après les suffixes de
+  l'étiquette (`-alpine3.22`, `-bookworm`, `-jammy`). Verdict de
+  `https://endoflife.date/api/v1/products/<produit>/` : fin de vie → `✘`, sous 90 jours → `⚠`,
+  sinon `✔`. Image d'éditeur ou d'un autre registre, produit hors table, étiquette sans cycle
+  (`latest`, `mainline`), variable non résolue : `·`, ignorée.
+- **`<Dockerfile>=<image>`** (Docker) : en plus, l'étage final du Dockerfile (dernier FROM,
+  étages nommés suivis) donne le produit ; sa version est lue dans l'image construite
+  (`docker run --entrypoint nginx <image> -v`, `python --version`, `node --version`, `postgres
+  --version`…) et comparée à la dernière publiée de son cycle : plus ancienne → `✘` (un
+  correctif publié manque).
+- Dans GitHub Actions (`GITHUB_ACTIONS=true`), `::error::` et `::warning::` remplacent `✘` et
+  `⚠` (annotations du run). Les pannes vont sur la sortie d'erreur.
+- Dépend de `curl` et `python3` (lecture du JSON), et de `docker` pour les arguments.
+
+Ajouter un produit : une ligne dans `produit()` (nom d'image → produit de endoflife.date, 1 ou 2
+chiffres de cycle) et, si sa version se lit par une commande, dans `version_dans_image()`.
