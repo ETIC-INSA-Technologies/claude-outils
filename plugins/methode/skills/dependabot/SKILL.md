@@ -175,7 +175,10 @@ changement de dépendance.
 
 Les dépendances doivent être celles de la PR, installées **dans le worktree** :
 - npm : `npm ci` dans le répertoire concerné (pnpm/yarn : `--frozen-lockfile`). Charger nvm si
-  présent (`. ~/.nvm/nvm.sh`) — sous WSL, éviter le `node.exe` Windows.
+  présent (`. ~/.nvm/nvm.sh`) — sous WSL, éviter le `node.exe` Windows. Si le dépôt a
+  `scripts/preparer-worktree.sh`, il le fait de lui-même pour un `package-lock.json` différent de
+  main ; sinon, un `node_modules` qui est un lien vers main se retire d'abord (`unlink`, jamais
+  `rm -r`) : `npm ci` à travers le lien réinstallerait celles de main.
 - Python : venv neuf dans le worktree (`python -m venv .venv && .venv/bin/pip install -e ".[dev]"`
   ou `uv sync`, selon le projet). Ne pas réutiliser un venv du dépôt principal installé en
   `-e` : il importerait le code du dépôt principal, pas celui du worktree.

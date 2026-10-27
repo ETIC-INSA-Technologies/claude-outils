@@ -21,11 +21,17 @@
 # le checkout principal, `.git/worktrees/<nom>/verifier/` ailleurs ; le chemin exact est
 # affiché : le lire plutôt que relancer l'étape pour voir la sortie.
 #
+# Des contrôles complètent les étapes : ce qui ne fait pas échouer la CI aujourd'hui mais la
+# fera mentir ou rougir — dépendances installées en retard sur leur déclaration, vulnérabilité
+# publiée depuis le dernier push. Leurs constats sont des avertissements. Un contrôle
+# `--quotidien` (réseau) tourne en arrière-plan pendant les étapes, au plus une fois par jour et
+# par état de ce qu'il lit.
+#
 # Dernière ligne et code de sortie :
 #   ✔ Tout est vert : …    0
-#   ⚠ Vert, mais : …       0 — une étape n'a pas pu être jouée, ou des fichiers régénérés sont
-#                          à commiter ; 3 si l'étape non jouée relève d'une cible demandée
-#                          explicitement (pas `tout`)
+#   ⚠ Vert, mais : …       0 — une étape n'a pas pu être jouée, des fichiers régénérés sont à
+#                          commiter, ou un contrôle a des constats ; 3 si l'étape non jouée
+#                          relève d'une cible demandée explicitement (pas `tout`)
 #   ✘ … en échec …         1
 #   usage, préparation du worktree (dépendances différentes de main) : 2
 #
@@ -46,10 +52,11 @@ CIBLES=(
 
 # Marqueurs de dépendances installées : une commande, lancée depuis la racine, dont la sortie
 # entre dans l'empreinte des étapes qui citent le marqueur (une mise à jour des dépendances
-# invalide leur cache). Évaluée une fois par exécution.
+# invalide leur cache). Évaluée une fois par exécution ; elle peut appeler les aides du moteur
+# (`npm_versions`…). Une sortie vide est une erreur : le cache ne reposerait sur rien.
 declare -A MARQUEURS=(
   # [@venv]=".venv/bin/python -m pip freeze --all --exclude-editable"
-  # [@node]="cat node_modules/.package-lock.json"
+  # [@node]="npm_versions front"
 )
 
 # Correcteurs appliqués par --corriger, avant toute empreinte, pour les cibles demandées.
@@ -70,6 +77,32 @@ corriger_projet() {
 #   --couverte-par <id> <commande>
 #                           étape incluse dans une autre, qui lit les mêmes entrées : un succès
 #                           de celle-ci pour la même empreinte vaut succès
+# Contrôles : controle [options] <id> <libellé> <commande> -- <lus…>
+#   <commande>  chaque ligne de sa sortie est un constat, aucune = rien à signaler ; un code non
+#               nul = contrôle impossible. Évaluée dans le script : elle peut appeler les aides
+#               du moteur. Sa sortie d'erreur va au journal `<id>.log`.
+#   <lus>       comme pour une étape ; n'entrent que dans la clé d'un contrôle `--quotidien`
+#   --quotidien  au plus une fois par jour et par empreinte de <lus> (commande réseau) ; un
+#                échec est silencieux et retenu une heure. Sans cette option, joué à chaque
+#                exécution, et un échec est signalé.
+#   --conseil <texte>  affiché sous les constats (la commande qui y remédie)
+# Aides du moteur (voir « Aides ») : npm_versions <dossier>, npm_retard <dossier>,
+# npm_audit <dossier> [niveau], pip_audit <python>.
+controles_projet() {
+  :
+  # Exemples :
+  # if veut front; then
+  #   controle --conseil "cd front && npm ci" front-node "front : node_modules" \
+  #     "npm_retard front" -- front/package-lock.json @node
+  #   controle --quotidien --conseil "cd front && npm audit fix --package-lock-only" \
+  #     front-audit "front : npm audit" "npm_audit front high" -- front/package-lock.json
+  # fi
+  # if veut tests; then
+  #   controle --quotidien tests-audit "python : pip-audit" "pip_audit .venv/bin/python" \
+  #     -- pyproject.toml @venv
+  # fi
+}
+
 etapes_projet() {
   echo "✘ scripts/verifier.sh : étapes du projet à définir (bloc PROJET)" >&2
   exit 2
@@ -162,16 +195,119 @@ if ! flock -n 9; then
   flock 9
 fi
 
-# Les succès de plus de deux semaines ne servent plus : on les oublie.
+# Les succès de plus de deux semaines ne servent plus, ni les contrôles de plus de deux jours.
+mkdir -p "$commun/controles"
 find "$commun/ok" -type f -mtime +14 -delete 2> /dev/null
+find "$commun/controles" -type f -mtime +2 -delete 2> /dev/null
 
 declare -a avertissements=()
+
+# --- Aides ---------------------------------------------------------------------------------
+# Pour les marqueurs et les contrôles du bloc PROJET.
+
+# npm_versions <dossier> : chaque paquet de <dossier>/package-lock.json et sa version installée,
+# lue dans son package.json (« absent » sinon). Pas node_modules/.package-lock.json : npm peut
+# le laisser annoncer une version que node_modules n'a pas (constaté : vitest 5 annoncé, 4
+# installé), et un cache fondé sur lui ne verrait pas une réinstallation.
+# npm_retard <dossier> : les paquets dont la version installée n'est pas celle du lockfile,
+# dépendances directes d'abord ; un optionnel absent n'est pas un écart (npm n'installe que
+# ceux de la plateforme).
+npm_versions() { _npm_installes "$1" versions; }
+npm_retard() { _npm_installes "$1" retard; }
+_npm_installes() {
+  node -e '
+const fs = require("fs"), path = require("path");
+const [dossier, mode] = process.argv.slice(1);
+const paquets = JSON.parse(fs.readFileSync(path.join(dossier, "package-lock.json"))).packages;
+const racine = paquets[""] || {};
+const directs = new Set(["dependencies", "devDependencies", "optionalDependencies"]
+  .flatMap((cle) => Object.keys(racine[cle] || {})).map((nom) => "node_modules/" + nom));
+const ecarts = [];
+for (const [chemin, paquet] of Object.entries(paquets)) {
+  if (!chemin || paquet.link) continue;
+  let installe;
+  try {
+    installe = JSON.parse(fs.readFileSync(path.join(dossier, chemin, "package.json"))).version;
+  } catch (erreur) {
+    if (erreur.code !== "ENOENT") throw erreur;
+    installe = "absent";
+  }
+  if (mode === "versions") console.log(chemin, installe);
+  else if (installe !== paquet.version && !(installe === "absent" && paquet.optional))
+    ecarts.push([directs.has(chemin) ? 0 : 1, chemin.replace(/^node_modules\//, ""),
+      `${installe} → ${paquet.version}`]);
+}
+ecarts.sort((a, b) => a[0] - b[0] || a[1].localeCompare(b[1]));
+for (const [, nom, versions] of ecarts) console.log(nom, versions);
+' "$1" "$2"
+}
+
+# npm_audit <dossier> [niveau] : `npm audit --package-lock-only` du lockfile, un paquet
+# vulnérable par ligne, au niveau donné (défaut high, celui de `--audit-level`) et au-dessus.
+# Code 1 si l'audit n'a pas abouti (réseau) ; npm, lui, sort en 1 dès qu'il trouve.
+npm_audit() {
+  local rapport
+  rapport=$(cd "$1" && timeout 60 npm audit --package-lock-only --json 2> /dev/null)
+  node -e '
+const niveaux = ["info", "low", "moderate", "high", "critical"];
+const seuil = niveaux.indexOf(process.argv[1]);
+let rapport;
+try { rapport = JSON.parse(require("fs").readFileSync(0, "utf8")); } catch { process.exit(1); }
+if (rapport.error || !rapport.vulnerabilities) process.exit(1);
+for (const [nom, avis] of Object.entries(rapport.vulnerabilities).sort())
+  if (niveaux.indexOf(avis.severity) >= seuil)
+    console.log(`${nom} ${avis.range} (${avis.severity})`);
+' "${2:-high}" <<< "$rapport"
+}
+
+# pip_audit <python> : `pip-audit --strict` de l'environnement figé (`pip freeze
+# --exclude-editable` : le paquet du projet, installé en éditable, n'est pas sur PyPI), une
+# vulnérabilité par ligne ; pip-audit doit être installé dans cet environnement. Code 1 si
+# l'audit n'a pas abouti.
+pip_audit() {
+  local gel rapport
+  gel=$(mktemp)
+  "$1" -m pip freeze --exclude-editable > "$gel" 2> /dev/null &&
+    rapport=$(timeout 180 "$1" -m pip_audit --strict --progress-spinner off -r "$gel" -f json \
+      2> /dev/null)
+  rm -f "$gel"
+  "$1" -I -c '
+import json, sys
+
+try:
+    paquets = json.load(sys.stdin)["dependencies"]
+except (ValueError, KeyError):
+    sys.exit(1)
+for paquet in paquets:
+    nom, version = paquet["name"], paquet["version"]
+    for avis in paquet.get("vulns", []):
+        ident, correctif = avis["id"], ", ".join(avis.get("fix_versions", [])) or "aucun"
+        print(f"{nom} {version} : {ident} (corrigé en {correctif})")
+' <<< "${rapport:-}"
+}
 
 # État des dépendances installées, une fois par exécution.
 declare -A etat_marqueurs=()
 for m in "${!MARQUEURS[@]}"; do
-  etat_marqueurs[$m]=$(bash -c "${MARQUEURS[$m]}" 2> /dev/null 8>&- 9>&-)
+  etat_marqueurs[$m]=$(eval "${MARQUEURS[$m]}" 2> /dev/null 8>&- 9>&-)
 done
+
+# lus_valides <id> <lus…> : chaque marqueur cité existe et a rendu quelque chose.
+lus_valides() {
+  local id=$1 a
+  shift
+  for a in "$@"; do
+    [[ "$a" == @* ]] || continue
+    if [[ ! -v "MARQUEURS[$a]" ]]; then
+      echo "✘ $id : marqueur $a absent de MARQUEURS" >&2
+      exit 2
+    fi
+    if [[ -z "${etat_marqueurs[$a]}" ]]; then
+      echo "✘ $id : le marqueur $a ne rend rien (${MARQUEURS[$a]}) — dépendances installées ?" >&2
+      exit 2
+    fi
+  done
+}
 
 # --- Empreinte -----------------------------------------------------------------------------
 # empreinte <commande> <chemin ou marqueur…>
@@ -225,12 +361,7 @@ etape() {
     exit 2
   fi
   shift 5
-  for a in "$@"; do
-    if [[ "$a" == @* && ! -v "MARQUEURS[$a]" ]]; then
-      echo "✘ etape $id : marqueur $a absent de MARQUEURS" >&2
-      exit 2
-    fi
-  done
+  lus_valides "etape $id" "$@"
   local avant succes large
   # Un succès par empreinte, conservé : revenir à un état déjà vérifié (retrait d'un essai,
   # bascule de branche, fusion) ne relance rien non plus.
@@ -307,9 +438,89 @@ etape() {
   fi
 }
 
+# --- Contrôles ------------------------------------------------------------------------------
+# Options : voir le bloc PROJET. Tous tournent en arrière-plan pendant les étapes ; leurs
+# constats sont affichés après elles, dans l'ordre de déclaration.
+declare -a controle_ids=() controle_libelles=() controle_conseils=() controle_sorties=()
+declare -a controle_pids=() controle_quotidiens=()
+controle() {
+  local quotidien=0 conseil=""
+  while [[ "$1" == --* ]]; do
+    case "$1" in
+      --quotidien) quotidien=1 && shift ;;
+      --conseil) conseil=$2 && shift 2 ;;
+      *)
+        echo "✘ controle : option inconnue $1" >&2
+        exit 2
+        ;;
+    esac
+  done
+  local id=$1 libelle=$2 commande=$3 sortie pid=""
+  if [[ "${4:-}" != -- ]]; then
+    echo "✘ controle $id : « -- » attendu avant les chemins lus" >&2
+    exit 2
+  fi
+  shift 4
+  lus_valides "controle $id" "$@"
+  if ((quotidien)); then
+    sortie="$commun/controles/$id.$(date +%F).$(empreinte "$commande" "$@")"
+  else
+    sortie="$etat/controle-$id"
+    rm -f "$sortie"
+  fi
+  # Résultat du jour, ou échec de moins d'une heure : retenu pour la journée, un échec réseau
+  # masquerait un avis publié dans l'après-midi.
+  if ((quotidien && !force)) &&
+    [[ -f "$sortie" || -n $(find "$sortie.echec" -mmin -60 2> /dev/null) ]]; then
+    :
+  else
+    (
+      if eval "$commande" > "$sortie.$BASHPID" 2> "$etat/$id.log"; then
+        mv "$sortie.$BASHPID" "$sortie"
+      else
+        rm -f "$sortie.$BASHPID"
+        ((quotidien)) && touch "$sortie.echec"
+      fi
+    ) 8>&- 9>&- &
+    pid=$!
+  fi
+  controle_ids+=("$id") controle_libelles+=("$libelle") controle_conseils+=("$conseil")
+  controle_sorties+=("$sortie") controle_pids+=("$pid") controle_quotidiens+=("$quotidien")
+}
+
+constats_controles() {
+  local i libelle sortie pid nombre
+  for i in "${!controle_ids[@]}"; do
+    libelle=${controle_libelles[i]} sortie=${controle_sorties[i]} pid=${controle_pids[i]}
+    if [[ -n "$pid" ]]; then
+      if ((controle_quotidiens[i])) && kill -0 "$pid" 2> /dev/null; then
+        echo "… $libelle : contrôle quotidien en cours (réseau)"
+      fi
+      wait "$pid"
+    fi
+    if [[ ! -f "$sortie" ]]; then
+      # Un contrôle quotidien échoue faute de réseau : silencieux. Les autres ne doivent pas
+      # échouer, et un contrôle muet passerait pour un contrôle sans constat.
+      ((controle_quotidiens[i])) && continue
+      echo "⚠ $libelle : contrôle impossible — journal : $etat/${controle_ids[i]}.log"
+      avertissements+=("$libelle : contrôle impossible")
+      continue
+    fi
+    [[ -s "$sortie" ]] || continue
+    nombre=$(wc -l < "$sortie")
+    echo "⚠ $libelle : $nombre constat(s)"
+    head -8 "$sortie" | sed 's/^/    /'
+    ((nombre > 8)) && echo "    … et $((nombre - 8)) autre(s) : $sortie"
+    [[ -z "${controle_conseils[i]}" ]] || echo "  ${controle_conseils[i]}"
+    avertissements+=("$libelle : $nombre constat(s)")
+  done
+}
+
 # --- Exécution ------------------------------------------------------------------------------
 ((corriger)) && corriger_projet
+controles_projet
 etapes_projet
+constats_controles
 
 # --- Bilan ------------------------------------------------------------------------------
 total=$((en_cache + executees))

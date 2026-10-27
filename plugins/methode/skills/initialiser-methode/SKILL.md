@@ -39,21 +39,30 @@ Copier le gabarit, puis remplir le bloc PROJET **à partir de la CI** (c'est ell
 - une cible par job ou groupe cohérent de la CI (`backend`, `front`, `migrations`…), noms sans
   tiret ;
 - `MARQUEURS` : un par environnement installé (venv : `pip freeze --all --exclude-editable` ;
-  npm : `cat <dossier>/node_modules/.package-lock.json`) ;
+  npm : `npm_versions <dossier>`) ;
 - `corriger_projet` : les formateurs que la CI vérifie (ruff format, prettier…), par cible ;
 - `etapes_projet` : une `etape` par commande de la CI, en reprenant ses commandes exactes, avec
   la liste **complète** de ce qu'elle lit (un chemin oublié = un cache faux) ; `--lourd` pour les
   suites de tests et les builds ; `--si` pour ce qui dépend d'un service local (Docker) ;
   `--ecrit` pour un générateur dont la sortie est commitée. Retirer le `exit 2` du gabarit.
+- `controles_projet` : par environnement npm, `npm_retard` (sans réseau) ; et, pour chaque audit
+  de dépendances de la CI, un `controle --quotidien` qui en reprend le niveau (`npm_audit`,
+  `pip_audit`, ou la commande de la CI). Un audit ne devient jamais une étape : un avis publié
+  bloquerait toutes les vérifications du jour.
 
-Ne pas reprendre ce qui exige le réseau ou des secrets (audits de dépendances, déploiement) : le
-noter en tête du script (« Non couverts »).
+Ne pas reprendre ce qui exige des secrets (images, déploiement) : le noter en tête du script
+(« Non couverts »).
 
 ## 2 bis. Mise à jour du moteur (dépôt déjà initialisé)
 
 Dans chacun des deux scripts, garder le bloc PROJET du dépôt et remplacer le reste par celui du
 gabarit. Montrer le diff (`git diff`) : une adaptation locale du moteur serait perdue, la
-signaler avant d'écrire.
+signaler avant d'écrire. Puis mettre le bloc PROJET au niveau du gabarit : une fonction qu'il
+attend et que le bloc n'a pas (`controles_projet`) s'ajoute comme à l'étape 2 ; un marqueur npm
+`cat <dossier>/node_modules/.package-lock.json` devient `npm_versions <dossier>`.
+Contrôle final : la partie qui suit le bloc PROJET est identique au gabarit (`diff` des deux à
+partir de la ligne « Moteur commun » pour `verifier.sh`, de la fin du bloc PROJET pour
+`preparer-worktree.sh`).
 
 ## 3. `CLAUDE.md`
 

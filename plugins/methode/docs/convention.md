@@ -11,7 +11,9 @@ le cycle de travail qu'ils supposent. `/methode:initialiser-methode` met un dép
    des squashs.
 2. **Dépendances partagées.** `scripts/preparer-worktree.sh` relie au checkout principal les
    dépendances installées (venv, `node_modules`) au lieu de les réinstaller. Rien ne s'installe
-   jamais depuis un worktree : ce serait dans celles de `main`.
+   jamais à la main depuis un worktree : ce serait dans celles de `main`. Seule exception, faite
+   par le script : un `package-lock.json` modifié par la tâche reçoit des `node_modules` propres
+   au worktree (`npm ci`).
 3. **Vérification locale.** `scripts/verifier.sh` rejoue la CI, étape par étape, et ne relance
    que ce dont les entrées ont changé. On lit sa **dernière ligne**.
 4. **Relecture selon le risque.** Diff petit sans changement de contrat → `/code-review low`.
@@ -49,8 +51,8 @@ change d'un dépôt à l'autre. Détail : [scripts.md](scripts.md).
 
 ### `scripts/preparer-worktree.sh`
 
-`[--silencieux]` ; code `0` si tout est relié et conforme, `1` sinon. Sans effet sur le checkout
-principal. Appelé par `verifier.sh` à chaque démarrage et par `implementeur` au sien. Un dépôt
+`[--silencieux]` ; code `0` si tout est relié (ou installé, pour un `package-lock.json` modifié)
+et conforme, `1` sinon. Sans effet sur le checkout principal. Appelé par `verifier.sh` à chaque démarrage et par `implementeur` au sien. Un dépôt
 sans dépendances installées garde le gabarit avec un tableau vide.
 
 ### `CLAUDE.md`

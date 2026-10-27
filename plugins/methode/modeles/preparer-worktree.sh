@@ -12,10 +12,12 @@
 # Un lien partage les dépendances avec main : on n'installe jamais rien à travers lui (un
 # `pip install` ou un `npm install` dans le worktree écrirait dans les dépendances de main).
 # À chaque exécution, les déclarations de dépendances du worktree sont comparées à celles de
-# main : une divergence rend la vérification impossible avec les dépendances partagées, et le
-# script échoue. `scripts/verifier.sh` l'appelle à chaque démarrage.
+# main. Un `package-lock.json` différent (mise à jour, correctif d'audit) : le lien est retiré
+# et `npm ci` installe des node_modules propres au worktree, en quelques secondes. Toute autre
+# divergence rend la vérification impossible avec les dépendances partagées : le script échoue.
+# `scripts/verifier.sh` l'appelle à chaque démarrage.
 #
-# Code de sortie : 0 si tout est relié et conforme, 1 sinon.
+# Code de sortie : 0 si tout est relié ou installé et conforme, 1 sinon.
 # Usage : scripts/preparer-worktree.sh [--silencieux]
 set -euo pipefail
 
@@ -86,7 +88,24 @@ for chemin in "${!DEPENDANCES[@]}"; do
   fi
   # Une vraie installation locale (pas un lien) a le droit de différer de main.
   [[ -L "$cible" ]] || continue
-  if ! cmp -s <(declarations "$racine/$verrou") <(declarations "$principal/$verrou"); then
+  cmp -s <(declarations "$racine/$verrou") <(declarations "$principal/$verrou") && continue
+  if [[ "$verrou" == */package-lock.json || "$verrou" == package-lock.json ]] &&
+    [[ "$(dirname "$verrou")" == "$(dirname "$chemin")" ]]; then
+    # Affiché même en --silencieux : c'est une action, pas un état.
+    echo "… $verrou différent de main : $chemin propre au worktree (npm ci)"
+    unlink "$cible"
+    journal=$(mktemp)
+    if (cd "$(dirname "$cible")" && npm ci --no-audit --no-fund) > "$journal" 2>&1; then
+      echo "✔ $chemin installé dans le worktree"
+    else
+      # Une installation partielle passerait ensuite pour « déjà présente ».
+      [[ -L "$cible" ]] || rm -rf "$cible"
+      echo "✘ $chemin : npm ci en échec" >&2
+      tail -n 15 "$journal" | sed 's/^/    /' >&2
+      code=1
+    fi
+    rm -f "$journal"
+  else
     echo "✘ $verrou : dépendances différentes de main." >&2
     echo "  Impossible de vérifier avec $chemin partagé (lien vers main) ;" >&2
     echo "  ne rien installer dans le worktree : demander à l'utilisateur." >&2
