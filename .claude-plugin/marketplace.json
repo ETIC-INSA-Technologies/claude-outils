@@ -1,0 +1,16 @@
+{
+  "$schema": "https://anthropic.com/claude-code/marketplace.schema.json",
+  "name": "claude-outils",
+  "description": "Outils Claude Code de Lino : méthode de travail en worktrees, agents et skills communs à tous ses projets",
+  "owner": {
+    "name": "Lino"
+  },
+  "plugins": [
+    {
+      "name": "methode",
+      "description": "Travail en worktree, vérification locale avec cache, relecture selon le risque, fusion en squash : agents implementeur et auditeur, skills d'initialisation, de relecture et de revue Dependabot",
+      "source": "./plugins/methode",
+      "category": "development"
+    }
+  ]
+}

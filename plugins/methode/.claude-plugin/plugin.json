@@ -1,0 +1,7 @@
+{
+  "name": "methode",
+  "description": "Méthode de travail commune aux projets de Lino : worktree depuis main, scripts/verifier.sh, relecture selon le risque, fusion en squash sur accord",
+  "author": {
+    "name": "Lino"
+  }
+}
