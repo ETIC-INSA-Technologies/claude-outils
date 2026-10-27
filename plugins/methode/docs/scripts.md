@@ -5,12 +5,13 @@
 | `verifier.sh` | `scripts/` de chaque dépôt (gabarit : `modeles/`) | sessions, `implementeur`, CLAUDE.md, l'utilisateur |
 | `preparer-worktree.sh` | `scripts/` de chaque dépôt (gabarit : `modeles/`) | `verifier.sh`, `implementeur` |
 | `nettoyer-playwright.sh` | `~/.claude/scripts/` (installé par `/methode:installer-navigateur`) | agent `navigateur` en fin de tâche |
-| `reprendre-sessions.sh` | dans le plugin (`skills/reprendre-sessions/`) | `/methode:reprendre-sessions` |
+| `reprendre-sessions.sh` | dans le plugin (`skills/reprendre-sessions/`), copié tel quel dans `scripts/` de chaque dépôt | `/methode:reprendre-sessions`, l'utilisateur depuis un terminal |
 
-Les deux premiers sont **copiés** dans chaque dépôt, pas appelés depuis le plugin : ils doivent
-marcher hors de Claude (terminal, autre poste sans le plugin), où le chemin du plugin n'est pas
-connu (`${CLAUDE_PLUGIN_ROOT}` n'est substitué que dans les fichiers du plugin, pas dans le
-shell). Pour reporter une amélioration du moteur : `/methode:initialiser-methode mise-a-jour`.
+Les deux premiers et la copie du troisième sont **copiés** dans chaque dépôt, pas appelés depuis
+le plugin : ils doivent marcher hors de Claude (terminal, autre poste sans le plugin), où le
+chemin du plugin n'est pas connu (`${CLAUDE_PLUGIN_ROOT}` n'est substitué que dans les fichiers
+du plugin, pas dans le shell). Pour reporter une amélioration du moteur ou de la copie :
+`/methode:initialiser-methode mise-a-jour`.
 
 ## `verifier.sh`
 
@@ -157,3 +158,6 @@ worktree du dépôt (hors `agent-*`), la transcription la plus récente qui n'es
 et ouvre une fenêtre Windows Terminal avec un onglet par session (`claude --resume <id>`).
 `--liste` : sans rien ouvrir. **WSL seulement** (`wt.exe`) ; ailleurs, il liste les sessions et
 dit de les reprendre à la main.
+
+La skill lance la version du plugin ; `scripts/reprendre-sessions.sh`, copie sans bloc PROJET,
+sert après un redémarrage, depuis un terminal, avant d'avoir rouvert une session.

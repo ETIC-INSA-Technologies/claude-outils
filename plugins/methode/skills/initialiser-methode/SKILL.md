@@ -1,6 +1,6 @@
 ---
 name: initialiser-methode
-description: Installe la méthode de travail du plugin methode dans le dépôt courant — scripts/verifier.sh et scripts/preparer-worktree.sh adaptés à sa stack et à sa CI, sections « Tests et vérifications », « Travail en parallèle » et « Conduite » du CLAUDE.md, .claude/settings.json qui déclare le plugin. Aussi pour mettre à jour le moteur de ces scripts dans un dépôt déjà initialisé.
+description: Installe la méthode de travail du plugin methode dans le dépôt courant — scripts/verifier.sh et scripts/preparer-worktree.sh adaptés à sa stack et à sa CI, scripts/reprendre-sessions.sh, sections « Tests et vérifications », « Travail en parallèle » et « Conduite » du CLAUDE.md, .claude/settings.json qui déclare le plugin. Aussi pour mettre à jour le moteur de ces scripts dans un dépôt déjà initialisé.
 argument-hint: "[mise-a-jour]"
 ---
 
@@ -18,12 +18,13 @@ Rien n'est commité ni poussé par ce skill : il prépare les fichiers, les vér
   (`main` attendu ; si c'est une autre, l'utiliser partout à la place de `main` et le dire).
 - Arbre propre (`git status --porcelain`) ; sinon demander s'il faut continuer.
 - Ce qui existe déjà : `CLAUDE.md`, `.claude/settings.json`, `scripts/verifier.sh`,
-  `scripts/preparer-worktree.sh`, `.claude/agents/`, `.claude/skills/`.
+  `scripts/preparer-worktree.sh`, `scripts/reprendre-sessions.sh`, `.claude/agents/`,
+  `.claude/skills/`.
 - La stack et la CI : `.github/workflows/*.yml` (ou autre CI), `package.json`, `pyproject.toml`,
   `Makefile`, lockfiles ; où sont installées les dépendances (`.venv`, `node_modules` à la racine
   ou dans des sous-dossiers) — elles doivent être ignorées par git.
 
-`$ARGUMENTS` = `mise-a-jour` : ne faire que l'étape 2 bis, puis 5.
+`$ARGUMENTS` = `mise-a-jour` : ne faire que les étapes 2 bis et 2 ter, puis 5.
 
 ## 1. `scripts/preparer-worktree.sh`
 
@@ -71,6 +72,13 @@ Contrôle final : la partie qui suit le bloc PROJET est identique au gabarit (`d
 partir de la ligne « Moteur commun » pour `verifier.sh`, de la fin du bloc PROJET pour
 `preparer-worktree.sh`).
 
+## 2 ter. `scripts/reprendre-sessions.sh`
+
+Copier tel quel `${CLAUDE_PLUGIN_ROOT}/skills/reprendre-sessions/reprendre-sessions.sh` (pas de
+bloc PROJET), `chmod +x`. Il rend `/methode:reprendre-sessions` lançable depuis un terminal,
+sans session ouverte. En mise à jour, s'il existe déjà : montrer le diff avec la version du
+plugin, signaler une adaptation locale avant de l'écraser, puis le remplacer en entier.
+
 ## 3. `CLAUDE.md`
 
 Partir de `modeles/CLAUDE-methode.md` :
@@ -93,7 +101,7 @@ confirmer avec `claude plugin marketplace list`).
 
 ## 5. Vérification et compte rendu
 
-- `bash -n` sur les deux scripts, puis `scripts/verifier.sh` : il doit finir en `✔` ou en `⚠`
+- `bash -n` sur les trois scripts, puis `scripts/verifier.sh` : il doit finir en `✔` ou en `⚠`
   expliqué ; un second lancement doit tout montrer « inchangé ».
 - Compte rendu : fichiers créés ou modifiés, cibles et étapes retenues (avec le job de CI de
   chacune), ce qui n'est pas couvert, dernière ligne de `verifier.sh`, puis proposer le commit.

@@ -128,10 +128,10 @@ est livré. (Une `version` fixée bloquerait les mises à jour tant qu'on ne la 
 - **Le plugin** : `/plugin marketplace update claude-outils`, ou activer « Enable auto-update »
   pour cette marketplace dans `/plugin` > Marketplaces (désactivé par défaut pour une marketplace
   tierce).
-- **Les scripts d'un dépôt** : `verifier.sh` et `preparer-worktree.sh` sont copiés dans chaque
-  dépôt, pas appelés depuis le plugin. Pour reporter un changement de leur moteur, lancer
-  `/methode:initialiser-methode mise-a-jour` dans le dépôt : il garde le bloc PROJET et remplace
-  le reste.
+- **Les scripts d'un dépôt** : `verifier.sh`, `preparer-worktree.sh` et `reprendre-sessions.sh`
+  sont copiés dans chaque dépôt, pas appelés depuis le plugin. Pour reporter un changement, lancer
+  `/methode:initialiser-methode mise-a-jour` dans le dépôt : il garde le bloc PROJET des deux
+  premiers et remplace le reste.
 - **L'agent navigateur** : relancer `/methode:installer-navigateur`.
 
 ## Développer le plugin

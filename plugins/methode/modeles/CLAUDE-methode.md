@@ -67,7 +67,8 @@ Méthode du plugin `methode` (dépôt claude-outils) : `docs/convention.md` du p
 
 - **Fin de tour** : dire ce qui est fait, ce qui ne l'est pas, et comment reprendre. Après une
   interruption ou une reprise, relire `git status` et `git log` avant d'agir. Sessions disparues
-  après un redémarrage (restées dans leur worktree) : `/methode:reprendre-sessions`.
+  après un redémarrage (restées dans leur worktree) : `/methode:reprendre-sessions`, ou
+  `scripts/reprendre-sessions.sh` depuis un terminal.
 - **Ne pas élargir la demande** : ne jamais assouplir une validation, retirer une explication ou un
   garde-fou existant sans l'avoir proposé à {{RESPONSABLE}}.
 - **Modifier le code avec Edit/Write**, pas par heredoc ou script : le suivi des fichiers et

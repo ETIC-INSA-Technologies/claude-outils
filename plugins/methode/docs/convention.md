@@ -55,6 +55,12 @@ change d'un dépôt à l'autre. Détail : [scripts.md](scripts.md).
 le bloc PROJET donne la commande) et conforme, `1` sinon. Sans effet sur le checkout principal. Appelé par `verifier.sh` à chaque démarrage et par `implementeur` au sien. Un dépôt
 sans dépendances installées garde le gabarit avec un tableau vide.
 
+### `scripts/reprendre-sessions.sh`
+
+`[--liste]`, depuis la racine du dépôt. Copie telle quelle du script de
+`/methode:reprendre-sessions`, pour rouvrir depuis un terminal les sessions restées dans des
+worktrees. Remplacé en entier par `/methode:initialiser-methode mise-a-jour`.
+
 ### `CLAUDE.md`
 
 Trois sections tirées de `modeles/CLAUDE-methode.md` :
