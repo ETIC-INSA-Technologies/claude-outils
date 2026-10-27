@@ -91,7 +91,8 @@ complète (contrôles du moteur, [scripts.md](scripts.md#contrôles-du-moteur)) 
 
 - **Tout manifeste est surveillé par Dependabot.** Lockfiles, Dockerfiles, compose, workflows :
   chacun a son entrée `package-ecosystem` + `directory` dans `.github/dependabot.yml`. Un
-  Dockerfile oublié laisse une image de base sur une branche morte sans que rien ne le dise.
+  Dockerfile oublié laisse une image de base sur une branche morte sans que rien ne le dise
+  (celui de Trivy, `.github/trivy/Dockerfile`, compris : § « Brique images »).
 - **Un report est une entrée datée du dépôt.** Jamais `@dependabot ignore …` en commentaire de
   PR : la condition reste chez GitHub, invisible, et s'oublie. Une version reportée = une entrée
   `ignore` de `dependabot.yml`, `update-types` le plus étroit possible, précédée de
@@ -100,14 +101,7 @@ complète (contrôles du moteur, [scripts.md](scripts.md#contrôles-du-moteur)) 
   dont la condition est remplie.
 - **La prod se reconstruit sans cache.** Chaque service `build:` du compose déployé a
   `pull: true` et `no_cache: true` : ni image de base périmée, ni couche de mise à jour du
-  système en cache.
-
-## Ce qui reste propre à chaque projet
-
-- Les skills et agents qui ne servent qu'à lui (démo locale, déploiement, agent de navigateur
-  connecté à un service) : dans son `.claude/skills/` et `.claude/agents/`, versionnés.
-- Les scripts métier (tests de migration, démo) que `verifier.sh` appelle.
-- `.claude/settings.local.json` (non versionné) : chemins propres au poste.
+  système en cache (pourquoi, coût et limite : § « Déploiement : la prod suit la CI »).
 
 ## Brique images (dépôt qui a un ou plusieurs Dockerfile)
 
@@ -142,7 +136,11 @@ ce que l'image de base apporte (paquets Debian ou Alpine, nginx, Python, Node) l
   faille ou une fin de vie publiée entre deux commits se voie sous trois jours. Le runner n'a
   aucun cache : il construit sur les images de base du jour.
 - **`verifier.sh`** : le contrôle des cycles (réseau, quelques secondes) joué à chaque exécution,
-  comme les audits ; scan et version réelle dans l'étape Docker qui construit les images.
+  sans `--quotidien` : une fin de vie publiée depuis la veille est vue, une panne réseau
+  signalée ; scan et version réelle dans l'étape Docker qui construit les images.
+- **Dependabot** : une entrée `docker` couvre le dossier de chaque Dockerfile et
+  `/.github/trivy` ; le contrôle `dependabot-couverture` du moteur signale celui qui manque
+  (§ « Dépendances surveillées, reports datés »).
 
 ## Déploiement : la prod suit la CI
 
@@ -163,6 +161,10 @@ services:
       no_cache: true   # étage système rejoué : correctifs Debian/Alpine du jour
 ```
 
+Le contrôle `deploiement-sans-cache` du moteur de `verifier.sh` signale un service qui ne le fait
+pas ; un dépôt dont le compose ne sert qu'au développement l'écarte (`CONTROLES_EXCLUS`,
+[scripts.md](scripts.md#contrôles-du-moteur)).
+
 - **Coût** : chaque déploiement reconstruit toutes les couches (installation des dépendances,
   build du front) — quelques minutes de plus, et du téléchargement. C'est le prix d'une image
   identique à celle que la CI a jugée.
@@ -178,3 +180,10 @@ services:
     même verdict que la CI ;
   - `bash .github/scripts/scanner-images.sh <image>` : le scan Trivy de la CI, sur l'image
     réellement en service.
+
+## Ce qui reste propre à chaque projet
+
+- Les skills et agents qui ne servent qu'à lui (démo locale, déploiement, agent de navigateur
+  connecté à un service) : dans son `.claude/skills/` et `.claude/agents/`, versionnés.
+- Les scripts métier (tests de migration, démo) que `verifier.sh` appelle.
+- `.claude/settings.local.json` (non versionné) : chemins propres au poste.

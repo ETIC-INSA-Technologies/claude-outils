@@ -61,6 +61,11 @@ Copier le gabarit, puis remplir le bloc PROJET **à partir de la CI** (c'est ell
   de dépendances de la CI, un `controle --quotidien` qui en reprend le niveau (`npm_audit`,
   `pip_audit`, ou la commande de la CI). Un audit ne devient jamais une étape : un avis publié
   bloquerait toutes les vérifications du jour.
+- `CONTROLES_EXCLUS` : vide d'ordinaire. Les contrôles du moteur (`dependabot-couverture`,
+  `dependabot-echeances`, `deploiement-sans-cache` : `docs/scripts.md` § Contrôles du moteur)
+  ne se déclarent pas ; n'en écarter un qu'avec sa raison en commentaire, après accord de
+  l'utilisateur. Leurs constats au premier passage vont au compte rendu (§ 5), pas dans une
+  correction de ce skill.
 
 Ne pas reprendre ce qui exige des secrets (déploiement, images poussées vers un registre) : le
 noter en tête du script (« Non couverts »). La construction et le scan des images, qui n'en
@@ -155,9 +160,11 @@ production.
    `if: github.event_name != 'schedule'` sur les autres (tests, lint, build du front).
 4. **Dependabot** (`.github/dependabot.yml`, à créer s'il manque) : une entrée `docker` dont les
    `directories` listent le dossier de chaque Dockerfile **et** `/.github/trivy`, `interval:
-   monthly` ou plus court, préfixe de commit `deps(docker)`.
+   monthly` ou plus court, préfixe de commit `deps(docker)`. Un dossier oublié : signalé par le
+   contrôle `dependabot-couverture` du moteur de `verifier.sh`.
 5. **`verifier.sh`, bloc PROJET**, cible des images (`images`) :
-   - un contrôle à chaque exécution (sans `--quotidien`, comme les audits) ; la fonction va dans
+   - un contrôle à chaque exécution (sans `--quotidien` : une fin de vie publiée depuis la veille
+     est vue, une panne réseau signalée) ; la fonction va dans
      le bloc PROJET, avant `controles_projet` :
 
      ```bash
@@ -190,7 +197,9 @@ production.
      succès ne la relance pas (`--force`, ou la CI planifiée).
 6. **Compose du déploiement** : `pull: true` et `no_cache: true` sous `build:` de chaque service
    construit (`docs/convention.md` § « Déploiement ») ; le dire à l'utilisateur, avec le coût
-   (déploiement plus long), avant de l'écrire.
+   (déploiement plus long), avant de l'écrire. C'est ce que vérifie le contrôle
+   `deploiement-sans-cache` du moteur ; un compose de développement seulement (rien de déployé)
+   l'écarte plutôt : `CONTROLES_EXCLUS` du bloc PROJET, raison en commentaire.
 
 Contrôle : `bash .github/scripts/cycles-images.sh` (sans Docker) puis l'étape Docker de
 `verifier.sh` ; montrer leurs verdicts dans le compte rendu. Un problème trouvé (cycle en fin de

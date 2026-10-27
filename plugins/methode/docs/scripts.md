@@ -143,12 +143,9 @@ Manifestes et écosystème attendu :
 | `.github/workflows/*.yml` | `github-actions` | `/` (ou `/.github/workflows`) |
 | `.github/actions/<nom>/action.yml` | `github-actions` | `/.github/actions/<nom>` |
 
-Pourquoi `pull` et `no_cache` : Dokploy reconstruit les images du compose à chaque déploiement.
-Sans eux, la construction réutilise l'image de base déjà présente sur le serveur (une version
-corrigée depuis n'est pas tirée) et la couche `apk upgrade`/`apt-get upgrade` en cache (les
-correctifs du système ne sont pas appliqués) : la prod tourne autre chose que ce que la CI a
-scanné. Le prix : une construction complète à chaque déploiement, et en local avec
-`docker compose up --build`.
+Pourquoi `pull` et `no_cache`, leur coût et leur limite : [convention.md](convention.md) §
+« Déploiement : la prod suit la CI ». Le même compose sert en local : `docker compose up --build`
+y reconstruit aussi tout.
 
 Un dépôt qui n'en veut pas un (compose de développement seulement, rien de déployé) l'écarte
 dans le bloc PROJET, raison en commentaire :
@@ -162,8 +159,8 @@ CONTROLES_EXCLUS=(
 ### Ce qu'il ne fait pas
 
 Rien qui demande des secrets (déploiement, registre d'images) : la CI reste l'arbitre. Le réseau,
-seulement en contrôle (`--quotidien`, ou à chaque exécution pour un audit ou les cycles de vie
-des images, qui doivent refléter la CI), jamais en étape — sauf les images de base et la base de
+seulement en contrôle (`--quotidien`, ou à chaque exécution quand le verdict doit refléter la
+CI du jour : cycles de vie des images), jamais en étape — sauf les images de base et la base de
 failles que tire une étape Docker. Pas d'installation de dépendances (sauf, par
 `preparer-worktree.sh`, la copie propre au worktree d'une déclaration modifiée).
 
