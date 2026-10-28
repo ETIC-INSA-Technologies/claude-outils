@@ -82,7 +82,8 @@ Si le projet a une interface web, sur chaque poste et une seule fois :
 
 Il installe l'agent `navigateur` (Chromium headless par Playwright) dans `~/.claude/agents/`.
 Il faut `node` et `npx` dans le PATH (sous WSL, ceux de Linux, pas ceux de Windows). Le skill
-donne la commande à lancer si Chromium manque. L'agent n'est visible qu'à la session suivante.
+installe le Chromium de la dernière version de Playwright s'il manque (l'agent le revérifie à
+chaque lancement). L'agent n'est visible qu'à la session suivante.
 
 > Pourquoi un skill et pas directement dans le plugin : un agent livré par un plugin ne peut pas
 > déclarer son propre serveur MCP. Installé dans `~/.claude/`, `navigateur` démarre Playwright
