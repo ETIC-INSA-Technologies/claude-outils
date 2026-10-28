@@ -20,7 +20,9 @@ set -uo pipefail
 
 supprimes=0
 
-cmdline() { tr '\0' ' ' < "/proc/$1/cmdline" 2> /dev/null; }
+# 2> avant < : un processus fini pendant le parcours ferait échouer la redirection d'entrée,
+# dont bash écrit l'erreur avant d'appliquer une redirection placée après.
+cmdline() { tr '\0' ' ' 2> /dev/null < "/proc/$1/cmdline"; }
 
 # Vrai si un ancêtre de $1 (lui compris) est une session Claude, ou la fenêtre de connexion.
 rattache() {
