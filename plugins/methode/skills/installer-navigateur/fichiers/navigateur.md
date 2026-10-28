@@ -4,8 +4,14 @@ description: Pilote un navigateur Chromium headless (MCP Playwright) pour voir o
 mcpServers:
   - playwright:
       type: stdio
-      command: npx
-      args: ["-y", "@playwright/mcp@0.0.81", "--browser", "chromium", "--headless", "--isolated"]
+      # Dernière version du MCP ; son Chromium est installé avant le lancement s'il manque (sans
+      # rien faire s'il est là), sortie écartée : stdout est le canal du MCP.
+      command: bash
+      args:
+        - "-c"
+        - >-
+          npx -y -p @playwright/mcp@latest playwright-core install chromium > /dev/null 2>&1;
+          exec npx -y @playwright/mcp@latest --browser chromium --headless --isolated
 disallowedTools: Edit, Write, NotebookEdit, Agent
 ---
 
