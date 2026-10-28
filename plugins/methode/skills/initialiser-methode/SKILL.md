@@ -137,29 +137,31 @@ production.
            if: ${{ !cancelled() && steps.build-<service>.outcome == 'success' }}
            run: bash .github/scripts/scanner-images.sh <projet>-<service>:ci
 
-         # Ce que Trivy ne juge pas (nginx des images officielles) : cycles de vie des images de
-         # base, et dernière version du cycle dans chaque image construite.
+         # Ce que Trivy ne juge pas (nginx des images officielles) : une image de base sur un
+         # cycle en fin de vie échoue. endoflife.date injoignable n'est qu'un avertissement : une
+         # fin de vie s'annonce des mois à l'avance (⚠ à 90 jours), une panne ne bloque pas.
          - name: Cycles de vie des images
            if: ${{ !cancelled() }}
-           # Une paire `<Dockerfile>=<image>` par image construite : une image absente serait une
-           # panne du script, pas un verdict.
            run: |
-             paires=()
-             [[ "${{ steps.build-<service>.outcome }}" == success ]] &&
-               paires+=(<contexte>/Dockerfile=<projet>-<service>:ci)
-             bash .github/scripts/cycles-images.sh "${paires[@]}"
+             code=0
+             bash .github/scripts/cycles-images.sh || code=$?
+             if ((code == 2)); then
+               echo "::warning::cycles de vie non vérifiés : endoflife.date injoignable"
+               exit 0
+             fi
+             exit "$code"
    ```
 
-   (deux lignes `[[ … ]] && paires+=(…)` par image construite ; pas de `run: >-` coupé sur des
-   lignes plus indentées : en YAML plié, elles gardent leur saut de ligne et deviennent des
-   commandes à part). Déclencheur du workflow :
+   (sans argument ni Docker : il lit les étiquettes des Dockerfile et des compose et ne dépend
+   d'aucun build ; pas de `run: >-` coupé sur des lignes plus indentées : en YAML plié, elles
+   gardent leur saut de ligne et deviennent des commandes à part). Déclencheur du workflow :
 
    ```yaml
      schedule:
-       # Un matin sur trois (jours 1, 4… 28, 31 du mois : trois jours d'écart, quatre au plus en
-       # fin de mois) : une faille ou une fin de vie publiée entre deux commits se voit sans
-       # attendre le prochain push. Le runner n'a aucun cache : images de base du jour.
-       - cron: "23 4 */3 * *"
+       # Un matin sur deux (les jours impairs : le 31 puis le 1, deux passages de suite) : une
+       # faille ou une fin de vie publiée entre deux commits se voit sans attendre le prochain
+       # push. Le runner n'a aucun cache : images de base du jour.
+       - cron: "23 4 */2 * *"
    ```
 
    Au passage planifié ne tournent que le job des images et celui des audits de dépendances :
@@ -182,12 +184,12 @@ production.
      ```
    - l'étape Docker (`--lourd --si 'docker info' 'Docker indisponible'`) qui construit chaque
      image comme le serveur de production, sans cache de base ni d'étage système (`docker build
-     --pull --no-cache-filter systeme …`), puis lance `scanner-images.sh <images>` et
-     `cycles-images.sh <Dockerfile>=<image>…` ; un script de test des images existant
-     (`scripts/tester-images.sh`…) les reçoit plutôt qu'une nouvelle étape. Ses `<lus>` : les
-     contextes Docker, `.github/scripts/scanner-images.sh`, `.github/scripts/cycles-images.sh`,
-     `.github/trivy`. Cette étape est en cache par contenu : une faille publiée depuis son dernier
-     succès ne la relance pas (`--force`, ou la CI planifiée).
+     --pull --no-cache-filter systeme …`), puis lance `scanner-images.sh <images>` (les cycles
+     de vie restent au contrôle `images-cycles`, sans Docker) ; un script de test des images
+     existant (`scripts/tester-images.sh`…) le reçoit plutôt qu'une nouvelle étape. Ses `<lus>` :
+     les contextes Docker, `.github/scripts/scanner-images.sh`, `.github/trivy`. Cette étape est
+     en cache par contenu : une faille publiée depuis son dernier succès ne la relance pas
+     (`--force`, ou la CI planifiée).
 6. **Compose du déploiement** : `pull: true` et `no_cache: true` sous `build:` de chaque service
    construit (`docs/convention.md` § « Déploiement ») ; le dire à l'utilisateur, avec le coût
    (déploiement plus long), avant de l'écrire. C'est ce que vérifie le contrôle
@@ -196,7 +198,7 @@ production.
 
 Contrôle : `bash .github/scripts/cycles-images.sh` (sans Docker) puis l'étape Docker de
 `verifier.sh` ; montrer leurs verdicts dans le compte rendu. Un problème trouvé (cycle en fin de
-vie, version en retard) se signale, il ne se corrige pas dans ce skill.
+vie, faille) se signale, il ne se corrige pas dans ce skill.
 
 ## 3. `CLAUDE.md`
 

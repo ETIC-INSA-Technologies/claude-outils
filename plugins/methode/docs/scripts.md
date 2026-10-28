@@ -218,7 +218,7 @@ pourquoi : [convention.md](convention.md) § « Brique images ».
 | Script | Arguments | Codes |
 |---|---|---|
 | `scanner-images.sh` | `<image>…` (images locales) | `0` sain ; `1` faille HIGH/CRITICAL corrigible ; `2` scan non abouti |
-| `cycles-images.sh` | `[<Dockerfile>=<image>…]` | `0` rien à corriger (avertissements compris) ; `1` problème ; `2` vérification non aboutie, sans problème trouvé |
+| `cycles-images.sh` | aucun | `0` rien à corriger (avertissements compris) ; `1` problème ; `2` vérification non aboutie, sans problème trouvé |
 
 `scanner-images.sh` lit la version de Trivy sur la ligne `FROM aquasec/trivy:<v>@sha256:…` de
 `.github/trivy/Dockerfile`, passe chaque image en archive (`docker save`) au conteneur de Trivy
@@ -233,7 +233,7 @@ faille sans correctif ne rougit pas.
 
 `cycles-images.sh` :
 
-- **Sans argument** (pas de Docker) : chaque FROM des Dockerfile présents, suivis ou non suivis (ARG
+- **Sans argument ni Docker** : chaque FROM des Dockerfile présents, suivis ou non suivis (ARG
   globaux substitués, étages nommés ignorés, `scratch` ignoré) et chaque `image:` des fichiers
   compose (`${VAR:-défaut}` : la valeur par défaut). Image officielle → produit et cycle d'après
   une table (`nginx` 1.31, `python` 3.12, `node` → `nodejs` 24, `postgres` → `postgresql` 18,
@@ -242,15 +242,14 @@ faille sans correctif ne rougit pas.
   `https://endoflife.date/api/v1/products/<produit>/` : fin de vie → `✘`, sous 90 jours → `⚠`,
   sinon `✔`. Image d'éditeur ou d'un autre registre, produit hors table, étiquette sans cycle
   (`latest`, `mainline`), variable non résolue : `·`, ignorée.
-- **`<Dockerfile>=<image>`** (Docker) : en plus, l'étage final du Dockerfile (dernier FROM,
-  étages nommés suivis) donne le produit ; sa version est lue dans l'image construite
-  (`docker run --entrypoint nginx <image> -v`, `python --version`, `node --version`, `postgres
-  --version`…) et comparée à la dernière publiée de son cycle : plus ancienne → `✘` (un
-  correctif publié manque). Cycle de cette version absent de endoflife.date (branche trop
-  récente pour son index) : panne, code 2 — la dernière version n'est pas contrôlée.
+- La version **dans** le cycle n'est pas contrôlée : une étiquette de cycle
+  (`nginx:1.31-alpine`) désigne toujours la dernière version publiée, et une image construite
+  avec `--pull` la reçoit dès que l'image officielle est republiée ; l'exiger plus tôt rendait
+  la CI rouge sans correction possible.
 - Dans GitHub Actions (`GITHUB_ACTIONS=true`), `::error::` et `::warning::` remplacent `✘` et
-  `⚠` (annotations du run). Les pannes vont sur la sortie d'erreur.
-- Dépend de `curl` et `python3` (lecture du JSON), et de `docker` pour les arguments.
+  `⚠` (annotations du run). Les pannes vont sur la sortie d'erreur ; l'étape de CI change le
+  code 2 en avertissement.
+- Dépend de `curl` et `python3` (lecture du JSON).
 
 Ajouter un produit : une ligne dans `produit()` (nom d'image → produit de endoflife.date, 1 ou 2
-chiffres de cycle) et, si sa version se lit par une commande, dans `version_dans_image()`.
+chiffres de cycle).

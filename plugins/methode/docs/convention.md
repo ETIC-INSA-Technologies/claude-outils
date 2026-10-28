@@ -114,7 +114,7 @@ ce que l'image de base apporte (paquets Debian ou Alpine, nginx, Python, Node) l
 |---|---|
 | `.github/scripts/scanner-images.sh` | scan Trivy des images construites : failles HIGH/CRITICAL qui ont un correctif ; codes 0, 1 faille, 2 panne |
 | `.github/trivy/Dockerfile` | la version de Trivy, épinglée **par digest** sur une ligne FROM que Dependabot met à jour |
-| `.github/scripts/cycles-images.sh` | cycles de vie des images de base (endoflife.date) et, dans une image construite, dernière version publiée du cycle ; codes 0, 1 problème, 2 panne |
+| `.github/scripts/cycles-images.sh` | cycles de vie des images de base (endoflife.date), lus sur les étiquettes, sans Docker ; codes 0, 1 problème, 2 panne |
 
 - **Trivy en conteneur, par digest**, l'image passée en archive (`docker save`, `--input`) :
   pas de socket Docker dans le conteneur. En mars 2026, des étiquettes de l'image Trivy ont été
@@ -124,21 +124,24 @@ ce que l'image de base apporte (paquets Debian ou Alpine, nginx, Python, Node) l
   nginx des images officielles `nginx:*-alpine` vient de nginx.org : `nginx:1.27-alpine` (1.27.5,
   branche morte, vulnérable) ne remonte que des failles de bibliothèques, aucune de nginx.
   `cycles-images.sh` juge le logiciel lui-même : cycle en fin de vie → échec, fin de vie sous
-  90 jours → avertissement, version de l'image construite plus ancienne que la dernière publiée
-  de son cycle → échec (un correctif existe et manque).
+  90 jours → avertissement. La version **dans** le cycle n'est pas contrôlée : une étiquette de
+  cycle (`nginx:1.31-alpine`) désigne toujours la dernière version publiée, et une image
+  construite avec `--pull` la reçoit dès que l'image officielle est republiée. Exiger plus tôt
+  la dernière version rendait la CI rouge sans correction possible.
 - **Étage système** dans chaque Dockerfile (étage final) : `apt-get upgrade` ou `apk upgrade`,
   dans un étage nommé `systeme` dont hérite l'étage final. Les correctifs de la distribution
   publiés depuis la dernière reconstruction de l'image de base entrent dans l'image ; sans eux,
   le scan reste rouge tant que l'amont n'a pas republié. Étage à part pour qu'un build local le
   rejoue seul (`docker build --pull --no-cache-filter systeme`).
 - **CI** : dans le job qui construit les images, un scan Trivy par image puis le contrôle des
-  cycles ; ce job et les audits tournent aussi **un matin sur trois** (`schedule`), pour qu'une
-  faille ou une fin de vie publiée entre deux commits se voie sous trois jours (quatre en fin de
-  mois : `*/3` repart du 1er). Le runner n'a
-  aucun cache : il construit sur les images de base du jour.
-- **`verifier.sh`** : le contrôle des cycles (réseau, quelques secondes) joué à chaque exécution,
-  sans `--quotidien` : une fin de vie publiée depuis la veille est vue, une panne réseau
-  signalée ; scan et version réelle dans l'étape Docker qui construit les images.
+  cycles (endoflife.date injoignable : avertissement seulement, une fin de vie s'annonçant 90
+  jours à l'avance) ; ce job et les audits tournent aussi **un matin sur deux** (`schedule`,
+  `*/2` : les jours impairs, le 31 puis le 1 deux passages de suite), pour qu'une faille ou une
+  fin de vie publiée entre deux commits se voie sous deux jours. Le runner n'a aucun cache : il
+  construit sur les images de base du jour.
+- **`verifier.sh`** : le contrôle des cycles (réseau, quelques secondes, sans Docker) joué à
+  chaque exécution, sans `--quotidien` : une fin de vie publiée depuis la veille est vue, une
+  panne réseau signalée ; le scan dans l'étape Docker qui construit les images.
 - **Dependabot** : une entrée `docker` couvre le dossier de chaque Dockerfile et
   `/.github/trivy` ; le contrôle `dependabot-couverture` du moteur signale celui qui manque
   (§ « Dépendances surveillées, reports datés »).
@@ -177,8 +180,8 @@ pas ; un dépôt dont le compose ne sert qu'au développement l'écarte (`CONTRO
 - **Vérification sur le serveur**, depuis le clone du dépôt que le déploiement utilise, sur les
   images en service (`docker ps` pour leurs noms) :
   - `docker image inspect --format '{{.Created}}' <image>` : date de construction ;
-  - `bash .github/scripts/cycles-images.sh <Dockerfile>=<image>` : cycle et dernière version,
-    même verdict que la CI ;
+  - `bash .github/scripts/cycles-images.sh` : cycles de vie des images de base, même verdict
+    que la CI ;
   - `bash .github/scripts/scanner-images.sh <image>` : le scan Trivy de la CI, sur l'image
     réellement en service.
 

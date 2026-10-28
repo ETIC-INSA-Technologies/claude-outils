@@ -61,7 +61,7 @@ seconde doit tout montrer « inchangé »), puis rend compte. **Il ne commite ri
 
 Si le dépôt a un Dockerfile, il propose aussi la **brique images** : scan Trivy des images dans
 la CI, contrôle des cycles de vie des images de base (ce que Trivy ne voit pas, comme nginx),
-passage planifié un matin sur trois, et réglage du compose pour que la production soit construite
+passage planifié un matin sur deux, et réglage du compose pour que la production soit construite
 comme la CI ([convention](plugins/methode/docs/convention.md) § « Brique images »).
 
 ### 3. Relire et commiter
