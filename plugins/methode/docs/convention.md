@@ -18,11 +18,7 @@ le cycle de travail qu'ils supposent. `/methode:initialiser-methode` met un dép
    que ce dont les entrées ont changé. On lit sa **dernière ligne**.
 4. **Relecture selon le risque.** Diff petit sans changement de contrat → `/code-review low`.
    Sinon (route, schéma, contrat, migration, action irréversible, intégration externe, auth, gros
-   diff) → `/simplify` puis `/code-review medium`. Aspect sensible pour la sécurité (auth et
-   droits, secrets et chiffrement, entrée non fiable vers SQL, shell, fichiers, HTML ou
-   désérialisation, upload, redirections, requêtes sortantes, cookies, CORS, CSP, exposition
-   réseau, permissions et secrets de la CI ou du déploiement) → le même circuit, puis
-   `/security-review` en dernier, sur le diff final. Dans le doute, le circuit complet.
+   diff) → `/simplify` puis `/code-review medium`. Dans le doute, le circuit complet.
 5. **Commit sur la branche**, fichiers listés un par un (`git add <fichiers>`, jamais `-A`).
 6. **Question de fusion** au responsable : « Fusionner `<branche>` dans main ? », avec le résumé,
    le niveau de relecture et la dernière ligne de `verifier.sh`.

@@ -34,14 +34,7 @@ Méthode du plugin `methode` (dépôt claude-outils) : `docs/convention.md` du p
   - **sinon** — route, schéma exposé ou contrat d'API, migration, action destructrice ou
     irréversible, intégration externe, auth et droits, ou diff plus gros → `/simplify` puis
     `/code-review medium` ;
-  - **aspect sensible pour la sécurité** — authentification, sessions, droits et contrôle d'accès ;
-    secrets, clés, chiffrement ; entrée non fiable qui atteint une requête SQL, une commande
-    shell, un chemin de fichier, du HTML ou une désérialisation ; upload, redirection, requête
-    sortante vers une URL fournie ; cookies, CORS, CSP et en-têtes de sécurité ; exposition
-    réseau, permissions, secrets ou droits de la CI et du déploiement → `/simplify`,
-    `/code-review medium`, puis `/security-review` en dernier, sur le diff final ;
-  - dans le doute, le circuit complet (avec `/security-review` si le doute porte sur la
-    sécurité) ; le niveau retenu est dit dans la question de fusion.
+  - dans le doute, le circuit complet ; le niveau retenu est dit dans la question de fusion.
 
   Corrections appliquées et revérifiées, commit sur sa branche (`git add <ses fichiers>`). Puis
   **demander à {{RESPONSABLE}} : « Fusionner `<branche>` dans main ? »**, avec le résumé et la

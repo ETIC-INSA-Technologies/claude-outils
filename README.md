@@ -8,8 +8,7 @@ réutilisable dans n'importe quel dépôt.
 - **Vérification locale avec cache** : `scripts/verifier.sh` rejoue les contrôles de la CI et ne
   relance que ce qui a changé.
 - **Relecture selon le risque** : `/code-review low` pour un petit diff sans changement de
-  contrat, sinon `/simplify` puis `/code-review medium`, suivis de `/security-review` quand le
-  diff touche la sécurité (auth, secrets, entrées non fiables, exposition, CI et déploiement).
+  contrat, sinon `/simplify` puis `/code-review medium`.
 - **Fusion en squash sur accord** : Claude demande « Fusionner `<branche>` dans main ? », fusionne
   en un seul commit, et ne pousse jamais. C'est vous qui poussez.
 
