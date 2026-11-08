@@ -171,7 +171,16 @@ failles que tire une étape Docker. Pas d'installation de dépendances (sauf, pa
 
 Bloc PROJET : `DEPENDANCES[<répertoire installé>]=<fichier de déclaration>`, et pour les
 installations rapides `INSTALLATION[<répertoire installé>]=<commande>` (`npm ci --no-audit
---no-fund`, lancée dans le dossier parent du répertoire). Pour chaque entrée, dans un worktree :
+--no-fund`, lancée dans le dossier parent du répertoire).
+
+D'abord, partout (checkout principal compris, puisque `verifier.sh` l'appelle à chaque
+démarrage) : sous WSL, dans un dépôt qui suit un `package.json`, `node`, `npm` et `npx` doivent
+être ceux de Linux. L'un d'eux absent ou résolu sous `/mnt/` (Windows) → `✘` et sortie en
+code 1 (`verifier.sh` en code 2) : le npm de Windows installerait des `node_modules`
+inutilisables (binaires `.cmd`, sans bit d'exécution). Cause habituelle : un alias `default` de
+nvm qui ne désigne aucune version installée (`nvm alias default` affiche `N/A`).
+
+Puis, pour chaque entrée, dans un worktree :
 
 - absent → lien symbolique vers celui du checkout principal (absent là aussi → `✘`, à installer
   d'abord dans main) ;

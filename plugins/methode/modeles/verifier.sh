@@ -209,9 +209,10 @@ if ! flock -n 9; then
   flock 9
 fi
 
-# Dans un worktree : relier les dépendances installées de main, et refuser des dépendances
-# déclarées différentes de celles de main (le script le dit sur la sortie d'erreur). Sous le
-# verrou : le script peut installer une copie propre au worktree, deux à la fois la casseraient.
+# Partout : refuser le Node de Windows sous WSL. Dans un worktree : relier les dépendances
+# installées de main, et refuser des dépendances déclarées différentes de celles de main (le
+# script le dit sur la sortie d'erreur). Sous le verrou : le script peut installer une copie
+# propre au worktree, deux à la fois la casseraient.
 if [[ -x scripts/preparer-worktree.sh ]]; then
   scripts/preparer-worktree.sh --silencieux 9>&- || exit 2
 fi
@@ -292,6 +293,7 @@ for (const [nom, avis] of Object.entries(rapport.vulnerabilities).sort())
 # (0,4 s au lieu de 8). Code 1 si l'audit n'a pas abouti. Sous-shell : son `trap` retire le gel
 # même quand le contrôle est interrompu (Ctrl-C, arrêt du verifier).
 pip_audit() (
+  rapport=
   gel=$(mktemp)
   trap 'rm -f "$gel"' EXIT
   "$1" -m pip freeze --exclude-editable > "$gel" 2> /dev/null &&
