@@ -89,6 +89,10 @@ corriger_projet() {
 #   <motif>  regex étendue : la dernière ligne du journal qui y répond sert de résumé
 #   <lus>    chemins (fichiers ou dossiers) et marqueurs `@…` que la commande lit
 #   --lourd                 prend le verrou commun à tous les worktrees pendant l'exécution
+#   --sur-demande           jouée seulement si sa cible est nommée (`verifier.sh images`), ni
+#                           par `tout` ni par `--force` : une ligne `–` la signale, sans
+#                           avertissement. Pour une étape de plusieurs minutes que la CI
+#                           rejoue à chaque push et au passage planifié (build Docker des images)
 #   --si <test> <raison>    jouée seulement si la commande <test> réussit ; sinon ⚠, sauf si
 #                           un succès est déjà en cache pour la même empreinte
 #   --ecrit <chemin>        la commande régénère ce chemin suivi, qu'elle lit aussi (code
@@ -380,10 +384,11 @@ empreinte() {
 declare -i en_cache=0 executees=0 echecs=0
 declare -a non_jouees=() # identifiants des étapes sautées faute de leur condition --si
 etape() {
-  local lourd=0 ecrit="" si="" raison="" id_large="" commande_large=""
+  local lourd=0 sur_demande=0 ecrit="" si="" raison="" id_large="" commande_large=""
   while [[ "$1" == --* ]]; do
     case "$1" in
       --lourd) lourd=1 && shift ;;
+      --sur-demande) sur_demande=1 && shift ;;
       --ecrit) ecrit=$2 && shift 2 ;;
       --si) si=$2 raison=$3 && shift 3 ;;
       --couverte-par) id_large=$2 commande_large=$3 && shift 3 ;;
@@ -400,6 +405,10 @@ etape() {
   fi
   shift 5
   lus_valides "etape $id" "$@"
+  if ((sur_demande)) && [[ " ${cibles[*]} " != *" ${id%%-*} "* ]]; then
+    printf '– %-26s non demandée : scripts/verifier.sh %s\n' "$libelle" "${id%%-*}"
+    return 0
+  fi
   local avant succes large
   # Un succès par empreinte, conservé : revenir à un état déjà vérifié (retrait d'un essai,
   # bascule de branche, fusion) ne relance rien non plus.

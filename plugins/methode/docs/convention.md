@@ -146,7 +146,10 @@ ce que l'image de base apporte (paquets Debian ou Alpine, nginx, Python, Node) l
   construit sur les images de base du jour.
 - **`verifier.sh`** : le contrôle des cycles (réseau, quelques secondes, sans Docker) joué à
   chaque exécution, sans `--quotidien` : une fin de vie publiée depuis la veille est vue, une
-  panne réseau signalée ; le scan dans l'étape Docker qui construit les images.
+  panne réseau signalée ; le scan dans l'étape Docker qui construit les images, **sur demande
+  seulement** (`verifier.sh images`, option `--sur-demande`) : plusieurs minutes, que ni une
+  vérification complète ni `--force` ne paient. Le test complet des images à jour est celui de
+  la CI, à chaque push et au passage planifié.
 - **Dependabot** : une entrée `docker` couvre le dossier de chaque Dockerfile et
   `/.github/trivy` ; le contrôle `dependabot-couverture` du moteur signale celui qui manque
   (§ « Dépendances surveillées, reports datés »).

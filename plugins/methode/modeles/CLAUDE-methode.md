@@ -3,7 +3,9 @@
 **Fin de tâche : `scripts/verifier.sh [{{CIBLES}}]`** (sans cible : tout). Il rejoue les contrôles
 de la CI, une ligne par étape, et **ne relance pas une étape dont les fichiers n'ont pas changé**
 depuis son dernier succès. `--corriger` applique d'abord les formateurs (en worktree seulement) ;
-`--force` ignore le cache. **Lire la dernière ligne** : `✔` tout a été joué ; `⚠` vert mais quelque
+`--force` ignore le cache. Une étape marquée « sur demande » (build Docker des images : plusieurs
+minutes, la CI la rejoue) n'est jouée que si sa cible est nommée ; une ligne `–` le rappelle.
+**Lire la dernière ligne** : `✔` tout a été joué (hors étapes sur demande) ; `⚠` vert mais quelque
 chose reste à faire (étape non jouée, fichier régénéré à commiter, constat d'un contrôle :
 dépendances installées en retard — la commande est donnée —, vulnérabilité que la CI refusera).
 Un échec affiche la fin de son journal et le chemin du journal complet : le lire, ne pas relancer

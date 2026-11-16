@@ -70,6 +70,7 @@ etapes_projet() {
 | `<motif>` | regex étendue ; la dernière ligne du journal qui y répond devient le résumé |
 | `<lus…>` | chemins et marqueurs `@…` ; **tout** ce que la commande lit, sinon le cache ment |
 | `--lourd` | verrou commun à tous les worktrees |
+| `--sur-demande` | jouée seulement si sa cible est nommée (`verifier.sh images`), ni par `tout` ni par `--force` ; sinon une ligne `– … non demandée`, sans avertissement. Pour une étape de plusieurs minutes que la CI rejoue à chaque push et au passage planifié (build Docker des images) |
 | `--si <test> <raison>` | n'est jouée que si `<test>` réussit (ex. `docker info`) ; sinon `⚠ non jouée` |
 | `--ecrit <chemin>` | générateur dont la sortie (`<chemin>`, aussi parmi les `<lus>`) est commitée : si elle change, l'état laissé est mis en cache et `⚠ … à commiter` ; un autre fichier lu, modifié pendant l'étape, empêche la mise en cache |
 | `--couverte-par <id> <commande>` | sous-ensemble d'une autre étape : un succès de celle-ci vaut succès |

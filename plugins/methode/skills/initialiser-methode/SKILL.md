@@ -78,8 +78,10 @@ gabarit. Montrer le diff (`git diff`) : une adaptation locale du moteur serait p
 signaler avant d'écrire. Puis mettre le bloc PROJET au niveau du gabarit : ce qu'il attend et
 que le bloc n'a pas (`controles_projet` dans `verifier.sh`, `INSTALLATION` dans
 `preparer-worktree.sh`) s'ajoute comme aux étapes 1 et 2 ; un marqueur npm
-`cat <dossier>/node_modules/.package-lock.json` devient `npm_versions <dossier>`.
-Contrôle final : la partie qui suit le bloc PROJET est identique au gabarit (`diff` des deux à
+`cat <dossier>/node_modules/.package-lock.json` devient `npm_versions <dossier>` ; l'étape Docker
+des images reçoit `--sur-demande` (§ 2 quater, point 5) et perd toute condition écrite à la main
+qui faisait la même chose. Un choix inverse du dépôt (étape Docker jouée par défaut) se garde :
+le demander plutôt que l'écraser. Contrôle final : la partie qui suit le bloc PROJET est identique au gabarit (`diff` des deux à
 partir de la ligne « Moteur commun » pour `verifier.sh`, de la fin du bloc PROJET pour
 `preparer-worktree.sh`).
 
@@ -182,14 +184,16 @@ production.
          -- <chaque Dockerfile> <chaque compose>
      fi
      ```
-   - l'étape Docker (`--lourd --si 'docker info' 'Docker indisponible'`) qui construit chaque
+   - l'étape Docker (`--lourd --sur-demande --si 'docker info' 'Docker indisponible'`) qui construit chaque
      image comme le serveur de production, sans cache de base ni d'étage système (`docker build
      --pull --no-cache-filter systeme …`), puis lance `scanner-images.sh <images>` (les cycles
      de vie restent au contrôle `images-cycles`, sans Docker) ; un script de test des images
      existant (`scripts/tester-images.sh`…) le reçoit plutôt qu'une nouvelle étape. Ses `<lus>` :
-     les contextes Docker, `.github/scripts/scanner-images.sh`, `.github/trivy`. Cette étape est
-     en cache par contenu : une faille publiée depuis son dernier succès ne la relance pas
-     (`--force`, ou la CI planifiée).
+     les contextes Docker, `.github/scripts/scanner-images.sh`, `.github/trivy`. **Sur demande
+     seulement** (`--sur-demande`) : plusieurs minutes, jouées par `verifier.sh images`, jamais
+     par une vérification complète ni par `--force` ; le test complet des images est celui de la
+     CI, à chaque push et au passage planifié. En cache par contenu : une faille publiée depuis
+     son dernier succès ne la relance pas (la CI planifiée la voit).
 6. **Compose du déploiement** : `pull: true` et `no_cache: true` sous `build:` de chaque service
    construit (`docs/convention.md` § « Déploiement ») ; le dire à l'utilisateur, avec le coût
    (déploiement plus long), avant de l'écrire. C'est ce que vérifie le contrôle
@@ -197,7 +201,7 @@ production.
    l'écarte plutôt : `CONTROLES_EXCLUS` du bloc PROJET, raison en commentaire.
 
 Contrôle : `bash .github/scripts/cycles-images.sh` (sans Docker) puis l'étape Docker de
-`verifier.sh` ; montrer leurs verdicts dans le compte rendu. Un problème trouvé (cycle en fin de
+`verifier.sh` (`scripts/verifier.sh images`) ; montrer leurs verdicts dans le compte rendu. Un problème trouvé (cycle en fin de
 vie, faille) se signale, il ne se corrige pas dans ce skill.
 
 ## 3. `CLAUDE.md`
