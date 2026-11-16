@@ -2,6 +2,7 @@
 name: installer-navigateur
 description: Installe ou met à jour, au niveau de l'utilisateur, l'agent `navigateur` (Chromium headless par MCP Playwright, démarré pour l'agent seul) et son script de nettoyage. À lancer une fois par poste, puis après chaque mise à jour du plugin methode qui touche au navigateur.
 disable-model-invocation: true
+model: sonnet
 ---
 
 # Installer l'agent navigateur

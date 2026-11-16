@@ -3,6 +3,7 @@ name: reprendre-sessions
 description: Rouvre, un onglet Windows Terminal chacune, les sessions Claude Code restées dans un worktree du dépôt courant après un redémarrage (poste éteint, VS Code fermé). Poste WSL seulement.
 argument-hint: "[--liste]"
 disable-model-invocation: true
+model: sonnet
 ---
 
 # Reprendre les sessions des worktrees

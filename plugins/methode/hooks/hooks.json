@@ -1,0 +1,17 @@
+{
+  "description": "Garde-fous de la méthode : push et fusion GitHub sur accord ; checkout principal, installations, tests tronqués et écritures par le shell refusés",
+  "hooks": {
+    "PreToolUse": [
+      {
+        "matcher": "Bash|Edit|Write|NotebookEdit",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 -I \"${CLAUDE_PLUGIN_ROOT}/hooks/garde_fous.py\"",
+            "timeout": 10
+          }
+        ]
+      }
+    ]
+  }
+}

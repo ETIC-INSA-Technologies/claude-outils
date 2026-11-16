@@ -28,9 +28,14 @@ le cycle de travail qu'ils supposent. `/methode:initialiser-methode` met un dép
    pousse.
 
 Sous-agents : `methode:implementeur` pour modifier du code (il travaille dans son propre worktree
-et commite sur sa branche), `methode:auditeur` pour un audit en lecture seule. La session fusionne
-la branche de chaque agent dans la sienne dès son rapport, revérifie, supprime le worktree de
-l'agent, puis termine la tâche comme ci-dessus.
+et commite sur sa branche), `methode:auditeur` pour un audit en lecture seule, tous deux sur Sonnet
+sauf `model: "opus"` passé à l'appel. La session fusionne la branche de chaque agent dans la sienne
+dès son rapport, revérifie, supprime le worktree de l'agent, puis termine la tâche comme ci-dessus.
+
+**Ce qui s'impose sans être écrit** : le hook `PreToolUse` du plugin (`hooks/garde_fous.py`,
+détail dans le README du dépôt) refuse ce que les étapes 1, 2, 5 et le checkout principal
+partagé interdisent, et soumet tout push ou `gh pr merge` à l'accord du responsable (étape 8).
+Une règle qu'un hook peut contrôler s'y ajoute plutôt qu'au `CLAUDE.md`.
 
 ## Ce que le dépôt fournit
 

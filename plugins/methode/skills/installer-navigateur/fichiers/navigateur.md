@@ -13,6 +13,7 @@ mcpServers:
           npx -y -p @playwright/mcp@latest playwright-core install chromium > /dev/null 2>&1;
           exec npx -y @playwright/mcp@latest --browser chromium --headless --isolated
 disallowedTools: Edit, Write, NotebookEdit, Agent
+model: sonnet
 ---
 
 Tu pilotes un navigateur headless pour la session qui t'a lancé : tu regardes, tu mesures, tu

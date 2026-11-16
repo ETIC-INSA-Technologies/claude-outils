@@ -11,6 +11,9 @@ réutilisable dans n'importe quel dépôt.
   contrat, sinon `/simplify` puis `/code-review medium`.
 - **Fusion en squash sur accord** : Claude demande « Fusionner `<branche>` dans main ? », fusionne
   en un seul commit, et ne pousse jamais. C'est vous qui poussez.
+- **Garde-fous par hooks** : ce que la méthode interdit est refusé à l'exécution, pas seulement
+  écrit (voir « Au quotidien »).
+- **Sonnet par défaut** pour les agents et skills mécaniques ; Opus quand la tâche le demande.
 
 Le détail est dans la [convention](plugins/methode/docs/convention.md).
 
@@ -19,7 +22,8 @@ Le détail est dans la [convention](plugins/methode/docs/convention.md).
 ### Prérequis
 
 - **Claude Code** installé.
-- **Linux ou WSL** : les scripts utilisent bash 4+, `flock` et `sha256sum`.
+- **Linux ou WSL** : les scripts utilisent bash 4+, `flock` et `sha256sum` ; les hooks,
+  `python3` (3.10+) dans le PATH.
 - **Accès en lecture à ce dépôt GitHub**, et git capable de s'y identifier : `gh auth login` puis
   `gh auth setup-git`, ou une clé SSH chargée dans `ssh-agent`. Claude Code clone la marketplace
   avec ces identifiants ; sans eux, l'installation échoue.
@@ -115,16 +119,38 @@ Ce que livre le plugin :
 
 | Élément | Nom à l'usage | Rôle |
 |---|---|---|
-| Agent | `methode:implementeur` | tâche de code bornée dans son worktree, vérifiée et commitée sur sa branche |
-| Agent | `methode:auditeur` | audit en lecture seule, rapport de constats vérifiés |
+| Agent | `methode:implementeur` | tâche de code bornée dans son worktree, vérifiée et commitée sur sa branche (Sonnet ; `model: "opus"` pour une tâche de jugement) |
+| Agent | `methode:auditeur` | audit en lecture seule, rapport de constats vérifiés (Sonnet ; `model: "opus"` pour la sécurité ou un contrat) |
+| Hook | `hooks/garde_fous.py` | refuse ce que la méthode interdit, demande l'accord pour push et `gh pr merge` (ci-dessous) |
 | Skill | `/methode:initialiser-methode` | met un dépôt en conformité ; `mise-a-jour` pour reporter un nouveau moteur de scripts |
-| Skill | `/methode:simplify-review` | `/simplify` puis `/code-review`, sur le diff courant ou une branche |
 | Skill | `/methode:dependabot` | revue des PR Dependabot, verdict et actions sur accord |
 | Skill | `/methode:installer-navigateur` | installe l'agent `navigateur` (Playwright) dans `~/.claude/` |
 | Skill | `/methode:reprendre-sessions` | rouvre, après un redémarrage, les sessions restées dans des worktrees (WSL et Windows Terminal) |
 
 Claude Code préfixe par `methode:` tout ce que livre le plugin : dans un `CLAUDE.md`, écrire
 `subagent_type: "methode:implementeur"`.
+
+### Garde-fous
+
+Le hook `PreToolUse` du plugin s'applique à toute session et à tout sous-agent, dans tous les
+dépôts où le plugin est activé :
+
+- **partout**, tout `git push` et tout `gh pr merge` demandent votre accord, même en mode auto ;
+- **dans un dépôt qui suit la convention** (il a `scripts/verifier.sh`), il refuse, avec un motif
+  qui dit quoi faire à la place :
+  - sur le checkout principal, hors d'une fusion en cours : Edit/Write, `cp`/`mv`/`rm` d'un
+    fichier suivi, `git stash`, `reset --hard`, restauration de tout l'arbre, `git clean`,
+    changement de branche, `merge` autre que `--squash`, `pull`, `rebase`, `cherry-pick`,
+    `apply`, commit hors du squash ;
+  - `git add -A|.|-u` et `git commit -a` ;
+  - une installation de dépendances dans un worktree (`npm ci`, `pip install`, `uv sync`…) ;
+  - `| tail` ou `| head` derrière un test ou `verifier.sh` ;
+  - l'écriture d'un fichier du dépôt par le shell (redirection, `tee`, `sed -i`) : Edit ou Write.
+
+Les fichiers ignorés par git et `.git/` restent libres. C'est une analyse du texte de la commande,
+pas un interpréteur shell : un chemin en variable n'est pas suivi. Une panne du hook laisse passer
+l'appel et s'écrit sur stderr. Tests : `python3 -m unittest discover -s
+plugins/methode/hooks`.
 
 ## Mettre à jour
 
@@ -162,7 +188,8 @@ Documentation :
 plugins/methode/
   .claude-plugin/plugin.json
   agents/        implementeur.md, auditeur.md
-  skills/        initialiser-methode, simplify-review, dependabot,
+  hooks/         hooks.json, garde_fous.py (+ test_garde_fous.py)
+  skills/        initialiser-methode, dependabot,
                  installer-navigateur (+ fichiers/), reprendre-sessions (+ script)
   modeles/       verifier.sh, preparer-worktree.sh, CLAUDE-methode.md, settings.json,
                  images/ (scanner-images.sh, cycles-images.sh, trivy.Dockerfile)

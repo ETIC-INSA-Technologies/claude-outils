@@ -11,7 +11,6 @@ pour voir la sortie. Ne pas lancer de suite complète à la main.
 
 En itération, seulement le(s) fichier(s) concerné(s) :
 {{ITERATION}}
-Jamais de `| tail` sur un test : il masque le code de retour et le nom du test fautif.
 
 ## Travail en parallèle
 
@@ -19,10 +18,10 @@ Méthode du plugin `methode` (dépôt claude-outils) : `docs/convention.md` du p
 
 - **Toute tâche qui modifie du code se fait dans un worktree créé depuis `main`** : `EnterWorktree`
   (outil différé : `ToolSearch`), puis `scripts/preparer-worktree.sh` (relie les dépendances
-  installées au checkout principal — ne jamais y lancer d'installation, elle écrirait dans celles
-  de `main` ; un `package-lock.json` modifié reçoit du script des `node_modules` propres au
-  worktree, quand le dépôt en déclare l'installation). Ne pas créer un worktree depuis une branche non fusionnée (seuls les sous-agents
-  partent de la branche de leur session). Lecture, diagnostic, audit sans correction : sur `main`,
+  installées au checkout principal ; un `package-lock.json` modifié reçoit du script des
+  `node_modules` propres au worktree, quand le dépôt en déclare l'installation). Ne pas créer un
+  worktree depuis une branche non fusionnée (seuls les sous-agents partent de la branche de leur
+  session). Lecture, diagnostic, audit sans correction : sur `main`,
   rien à commiter.
 - **Un worktree part du dernier commit** : il ne voit pas les modifications non commitées de `main`.
   Si la tâche en dépend, demander à {{RESPONSABLE}} de les commiter avant de commencer.
@@ -45,23 +44,33 @@ Méthode du plugin `methode` (dépôt claude-outils) : `docs/convention.md` du p
   `scripts/verifier.sh` une fois, puis `git commit` : titre ≤ 72 caractères qui dit la tâche,
   corps qui résume ses commits (`git log --oneline main..<branche>`). Enfin `git worktree remove
   <chemin>` et `git branch -D <branche>` (`-D` : après un squash, git ne voit pas la branche comme
-  fusionnée). **Jamais de push** : c'est {{RESPONSABLE}} qui pousse.
+  fusionnée). **Pas de push** : c'est {{RESPONSABLE}} qui pousse.
 - **Sous-agents** qui modifient du code : `subagent_type: "methode:implementeur"` (son worktree
   part du HEAD de la session) ; un audit en lecture seule : `subagent_type: "methode:auditeur"`.
   La session fusionne chaque branche d'agent dans la sienne dès son rapport, lance `verifier.sh`,
   puis supprime aussitôt le worktree et la branche de l'agent (une commande git simple par appel) ;
   les correctifs se font dans sa propre branche. Puis fin de tâche comme ci-dessus.
-- **Modèle d'un sous-agent, à la mesure de sa tâche** (paramètre `model` de l'outil Agent, même
-  critère que la relecture) : tâche bornée et mécanique sans changement de contrat →
-  `model: "sonnet"` ; sinon pas de `model`, l'agent garde celui de la session. Dans le doute, le
-  modèle de la session. Le rapport de la session dit le modèle retenu pour chaque agent.
+- **Modèle d'un sous-agent** : `implementeur`, `auditeur` et `navigateur` sont sur Sonnet par
+  défaut. Leur passer `model: "opus"` quand la tâche demande du jugement, même critère que la
+  relecture (route, schéma ou contrat, migration, action destructrice, intégration externe, auth
+  et droits). `Explore` et `general-purpose` prennent sinon le modèle de la session : leur passer
+  `model: "sonnet"` pour une recherche ou une tâche mécanique. Le rapport de la session dit le
+  modèle retenu pour chaque agent.
 - **Navigateur** : seulement par le sous-agent `subagent_type: "navigateur"` (portée utilisateur,
   installé par `/methode:installer-navigateur`), pas de MCP Playwright dans la session. Contrôle
   final d'une fonctionnalité terminée (après `verifier.sh` vert, avant la relecture), tous les
   contrôles dans un même passage. Ses captures sont sous `.playwright-mcp/`, que la session
   supprime après les avoir lues.
-- **Sur `main`, arbre partagé** : jamais de `git stash`, `reset`, `checkout -- .`, `add -A` ni
-  `verifier.sh --corriger` (il refuse) ; ne lister que ses propres fichiers.
+- **Garde-fous** (hooks du plugin) : sur le checkout principal, arbre partagé, ils refusent toute
+  modification d'un fichier suivi hors d'une fusion en cours (Edit/Write, cp/mv/rm, stash,
+  reset --hard, restauration de l'arbre, clean, changement de branche, merge hors squash, pull,
+  rebase, commit hors squash) ; partout, `git add -A`, `commit -a`, une installation en
+  worktree, l'écriture d'un fichier du dépôt par le shell et un test tronqué par `| tail` ; ils
+  demandent l'accord pour tout push et tout `gh pr merge`. Lire leur motif, ne pas les contourner.
+- **Session isolée dans un worktree** : le harnais refuse les commandes trop complexes pour être
+  vérifiées (variables, boucles, `$(…)`, heredoc, arithmétique) et les commandes git qui visent
+  un autre dossier. Une commande simple par appel ; un fichier temporaire s'écrit avec Write dans
+  le scratchpad.
 
 ## Conduite
 
@@ -71,8 +80,8 @@ Méthode du plugin `methode` (dépôt claude-outils) : `docs/convention.md` du p
   `scripts/reprendre-sessions.sh` depuis un terminal.
 - **Ne pas élargir la demande** : ne jamais assouplir une validation, retirer une explication ou un
   garde-fou existant sans l'avoir proposé à {{RESPONSABLE}}.
-- **Modifier le code avec Edit/Write**, pas par heredoc ou script : le suivi des fichiers et
-  `/rewind` ne voient que les premiers.
+- **Modifier le code avec Edit/Write**, pas par script : le suivi des fichiers et `/rewind` ne
+  voient que les premiers (redirections, `tee` et `sed -i` sont refusés par hook).
 - **Une commande à faire lancer par {{RESPONSABLE}}** dit où (poste, serveur, conteneur,
   interface), ce qu'elle fait et le résultat attendu.
 - **Secrets** : jamais recopiés dans une réponse, un fichier ou une consigne d'agent ; si
