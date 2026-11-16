@@ -48,11 +48,11 @@ Méthode du plugin `methode` (dépôt claude-outils) : `docs/convention.md` du p
   <chemin>` et `git branch -D <branche>` (`-D` : après un squash, git ne voit pas la branche comme
   fusionnée). **Pas de push** : c'est {{RESPONSABLE}} qui pousse.
 - **Sous-agents** qui modifient du code : `subagent_type: "methode:implementeur"` (son worktree
-  part du HEAD de la session) ; un audit en lecture seule : `subagent_type: "methode:auditeur"`.
-  La session fusionne chaque branche d'agent dans la sienne dès son rapport, lance `verifier.sh`,
+  part du HEAD de la session) ; un audit sans correction : `general-purpose`, consigne de ne rien
+  modifier et de rendre des constats vérifiés (`fichier:ligne`, preuve, gravité). La session fusionne chaque branche d'agent dans la sienne dès son rapport, lance `verifier.sh`,
   puis supprime aussitôt le worktree et la branche de l'agent (une commande git simple par appel) ;
   les correctifs se font dans sa propre branche. Puis fin de tâche comme ci-dessus.
-- **Modèle d'un sous-agent** : `implementeur`, `auditeur` et `navigateur` sont sur Sonnet par
+- **Modèle d'un sous-agent** : `implementeur` et `navigateur` sont sur Sonnet par
   défaut. Leur passer `model: "opus"` quand la tâche demande du jugement, même critère que la
   relecture (route, schéma ou contrat, migration, action destructrice, intégration externe, auth
   et droits). `Explore` et `general-purpose` prennent sinon le modèle de la session : leur passer

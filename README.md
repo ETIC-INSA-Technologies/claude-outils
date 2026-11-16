@@ -120,9 +120,8 @@ Ce que livre le plugin :
 | Élément | Nom à l'usage | Rôle |
 |---|---|---|
 | Agent | `methode:implementeur` | tâche de code bornée dans son worktree, vérifiée et commitée sur sa branche (Sonnet ; `model: "opus"` pour une tâche de jugement) |
-| Agent | `methode:auditeur` | audit en lecture seule, rapport de constats vérifiés (Sonnet ; `model: "opus"` pour la sécurité ou un contrat) |
 | Hook | `hooks/garde_fous.py` | refuse ce que la méthode interdit, demande l'accord pour push et `gh pr merge` (ci-dessous) |
-| Skill | `/methode:initialiser-methode` | met un dépôt en conformité ; `mise-a-jour` pour reporter un nouveau moteur de scripts |
+| Skill | `/methode:initialiser-methode` | met un dépôt en conformité ; `mise-a-jour` pour reporter un nouveau moteur de scripts et le texte de méthode du `CLAUDE.md` |
 | Skill | `/methode:dependabot` | revue des PR Dependabot, verdict et actions sur accord |
 | Skill | `/methode:installer-navigateur` | installe l'agent `navigateur` (Playwright) dans `~/.claude/` |
 | Skill | `/methode:reprendre-sessions` | rouvre, après un redémarrage, les sessions restées dans des worktrees (WSL et Windows Terminal) |
@@ -164,6 +163,8 @@ est livré. (Une `version` fixée bloquerait les mises à jour tant qu'on ne la 
   sont copiés dans chaque dépôt, pas appelés depuis le plugin. Pour reporter un changement, lancer
   `/methode:initialiser-methode mise-a-jour` dans le dépôt : il garde le bloc PROJET des deux
   premiers et remplace le reste.
+- **Le texte de méthode du `CLAUDE.md`** : copié lui aussi ; la même commande y reporte le
+  gabarit, en gardant ce que le dépôt a en propre.
 - **L'agent navigateur** : relancer `/methode:installer-navigateur`.
 
 ## Développer le plugin
@@ -187,7 +188,7 @@ Documentation :
 .claude-plugin/marketplace.json   la marketplace (un plugin, source ./plugins/methode)
 plugins/methode/
   .claude-plugin/plugin.json
-  agents/        implementeur.md, auditeur.md
+  agents/        implementeur.md
   hooks/         hooks.json, garde_fous.py (+ test_garde_fous.py)
   skills/        initialiser-methode, dependabot,
                  installer-navigateur (+ fichiers/), reprendre-sessions (+ script)

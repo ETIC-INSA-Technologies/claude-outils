@@ -1,6 +1,6 @@
 ---
 name: initialiser-methode
-description: Installe la méthode de travail du plugin methode dans le dépôt courant — scripts/verifier.sh et scripts/preparer-worktree.sh adaptés à sa stack et à sa CI, scripts/reprendre-sessions.sh, sections « Tests et vérifications », « Travail en parallèle » et « Conduite » du CLAUDE.md, .claude/settings.json qui déclare le plugin. Aussi pour mettre à jour le moteur de ces scripts dans un dépôt déjà initialisé.
+description: Installe la méthode de travail du plugin methode dans le dépôt courant — scripts/verifier.sh et scripts/preparer-worktree.sh adaptés à sa stack et à sa CI, scripts/reprendre-sessions.sh, sections « Tests et vérifications », « Travail en parallèle » et « Conduite » du CLAUDE.md, .claude/settings.json qui déclare le plugin. Aussi pour mettre à jour le moteur de ces scripts et ces sections du CLAUDE.md dans un dépôt déjà initialisé.
 argument-hint: "[mise-a-jour]"
 ---
 
@@ -29,7 +29,7 @@ Rien n'est commité ni poussé par ce skill : il prépare les fichiers, les vér
   étape 2 quater.
 
 `$ARGUMENTS` = `mise-a-jour` : ne faire que les étapes 2 bis, 2 ter et 2 quater (pour cette
-dernière : les scripts de la brique seulement, si le dépôt l'a déjà), puis 5.
+dernière : les scripts de la brique seulement, si le dépôt l'a déjà), 3 (en mise à jour), puis 5.
 
 ## 1. `scripts/preparer-worktree.sh`
 
@@ -217,6 +217,12 @@ Si le `CLAUDE.md` existe : y ajouter ces trois sections, ou fusionner avec les s
 équivalentes déjà présentes, **sans supprimer** une règle existante ; une contradiction se montre
 et se tranche avec l'utilisateur. S'il n'existe pas : un titre, deux lignes sur le projet, puis
 les sections.
+
+En mise à jour : comparer, puce par puce, les trois sections du `CLAUDE.md` au gabarit actuel
+(`{{…}}` remplis comme ci-dessus). Une règle du gabarit absente ou périmée dans le dépôt (agent
+retiré, règle désormais imposée par un hook, formulation changée) se reporte ; ce que le dépôt a
+en propre (commandes, cibles, documents, règles de son domaine) se garde ; une contradiction se
+montre et se tranche avec l'utilisateur. Montrer le diff du `CLAUDE.md` dans le compte rendu.
 
 ## 4. `.claude/settings.json`
 

@@ -28,8 +28,8 @@ le cycle de travail qu'ils supposent. `/methode:initialiser-methode` met un dép
    pousse.
 
 Sous-agents : `methode:implementeur` pour modifier du code (il travaille dans son propre worktree
-et commite sur sa branche), `methode:auditeur` pour un audit en lecture seule, tous deux sur Sonnet
-sauf `model: "opus"` passé à l'appel. La session fusionne la branche de chaque agent dans la sienne
+et commite sur sa branche), sur Sonnet sauf `model: "opus"` passé à l'appel ; `general-purpose`
+pour un audit sans correction (consigne de ne rien modifier, constats vérifiés). La session fusionne la branche de chaque agent dans la sienne
 dès son rapport, revérifie, supprime le worktree de l'agent, puis termine la tâche comme ci-dessus.
 
 **Ce qui s'impose sans être écrit** : le hook `PreToolUse` du plugin (`hooks/garde_fous.py`,

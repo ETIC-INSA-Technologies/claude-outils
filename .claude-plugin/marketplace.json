@@ -8,7 +8,7 @@
   "plugins": [
     {
       "name": "methode",
-      "description": "Travail en worktree, vérification locale avec cache, relecture selon le risque, fusion en squash : agents implementeur et auditeur, skills d'initialisation, de relecture et de revue Dependabot",
+      "description": "Travail en worktree, vérification locale avec cache, relecture selon le risque, fusion en squash : garde-fous par hooks, agent implementeur, skills d'initialisation, de revue Dependabot, de navigateur et de reprise de sessions",
       "source": "./plugins/methode",
       "category": "development"
     }
