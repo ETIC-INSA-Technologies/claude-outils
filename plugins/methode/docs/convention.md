@@ -74,7 +74,8 @@ Trois sections tirées de `modeles/CLAUDE-methode.md` :
 - **Tests et vérifications** : les cibles de `verifier.sh`, et pour chaque écosystème la commande
   qui teste **un seul fichier** (dossier, interpréteur) — c'est ce que lisent les agents pour
   itérer.
-- **Travail en parallèle** : le cycle ci-dessus, avec le prénom du responsable.
+- **Travail en parallèle** : le cycle ci-dessus ; la personne qui valide et pousse y est
+  « l'utilisateur », jamais nommée.
 - **Conduite** : fin de tour (l'attendu du responsable d'abord), reprise, ne pas élargir la demande, Edit/Write plutôt que scripts, secrets.
 
 Le reste du `CLAUDE.md` (documents de référence, pièges de la stack, exploitation) est propre au

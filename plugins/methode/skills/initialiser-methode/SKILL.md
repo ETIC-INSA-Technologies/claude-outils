@@ -209,9 +209,10 @@ vie, faille) se signale, il ne se corrige pas dans ce skill.
 Partir de `modeles/CLAUDE-methode.md` :
 - `{{CIBLES}}` : les cibles du verifier séparées par `|` ;
 - `{{ITERATION}}` : une ligne par écosystème, la commande pour tester un seul fichier, depuis
-  quel dossier, avec quel interpréteur ;
-- `{{RESPONSABLE}}` : le prénom de la personne qui valide les fusions et pousse
-  (`git config user.name` par défaut, à confirmer).
+  quel dossier, avec quel interpréteur.
+
+Aucun nom de personne dans le `CLAUDE.md` : la personne qui valide les fusions et pousse y est
+« l'utilisateur ».
 
 Si le `CLAUDE.md` existe : y ajouter ces trois sections, ou fusionner avec les sections
 équivalentes déjà présentes, **sans supprimer** une règle existante ; une contradiction se montre

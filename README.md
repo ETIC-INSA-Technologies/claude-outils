@@ -60,7 +60,7 @@ Le skill lit la stack et la CI du dépôt, puis prépare :
 | `CLAUDE.md` | sections « Tests et vérifications », « Travail en parallèle », « Conduite » ; un `CLAUDE.md` existant est complété, pas remplacé |
 | `.claude/settings.json` | déclaration du plugin, réglage des worktrees, permissions de fusion |
 
-Il demande le prénom de la personne qui valide les fusions, lance `verifier.sh` deux fois (la
+Il n'écrit aucun nom de personne, lance `verifier.sh` deux fois (la
 seconde doit tout montrer « inchangé »), puis rend compte. **Il ne commite rien.**
 
 Si le dépôt a un Dockerfile, il propose aussi la **brique images** : scan Trivy des images dans
