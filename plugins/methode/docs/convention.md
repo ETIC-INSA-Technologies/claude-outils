@@ -18,10 +18,11 @@ le cycle de travail qu'ils supposent. `/methode:initialiser-methode` met un dép
    que ce dont les entrées ont changé. On lit sa **dernière ligne**.
 4. **Relecture selon le risque.** Diff petit sans changement de contrat → `/code-review low`.
    Sinon (route, schéma, contrat, migration, action irréversible, intégration externe, auth, gros
-   diff) → `/simplify` puis `/code-review medium`. Dans le doute, le circuit complet.
+   diff) → `/simplify` puis `/code-review medium`. Dans le doute, le circuit complet. Les
+   réponses ne disent ni le niveau retenu ni pourquoi.
 5. **Commit sur la branche**, fichiers listés un par un (`git add <fichiers>`, jamais `-A`).
-6. **Question de fusion** au responsable : « Fusionner `<branche>` dans main ? », avec le résumé,
-   le niveau de relecture et la dernière ligne de `verifier.sh`.
+6. **Question de fusion** au responsable : « Fusionner `<branche>` dans main ? », avec le résumé
+   et la dernière ligne de `verifier.sh`.
 7. **Fusion en squash sur accord** : un seul commit par tâche sur `main`, `verifier.sh` une fois
    après la fusion, puis suppression du worktree et de la branche (`git branch -D`).
 8. **Jamais de push.** Un push sur `main` peut partir en production ; c'est le responsable qui
