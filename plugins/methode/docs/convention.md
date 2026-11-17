@@ -75,7 +75,7 @@ Trois sections tirées de `modeles/CLAUDE-methode.md` :
   qui teste **un seul fichier** (dossier, interpréteur) — c'est ce que lisent les agents pour
   itérer.
 - **Travail en parallèle** : le cycle ci-dessus, avec le prénom du responsable.
-- **Conduite** : fin de tour, ne pas élargir la demande, Edit/Write plutôt que scripts, secrets.
+- **Conduite** : fin de tour (l'attendu du responsable d'abord), reprise, ne pas élargir la demande, Edit/Write plutôt que scripts, secrets.
 
 Le reste du `CLAUDE.md` (documents de référence, pièges de la stack, exploitation) est propre au
 projet. S'il demande de tenir des documents à jour « dans le même commit », `implementeur` le fait.
